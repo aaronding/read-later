@@ -1,3 +1,5 @@
+import { canonicalYoutubeUrl, youtubeVideoId } from "@/lib/extract/youtube";
+
 // URL rules for saving: what we accept, how duplicates are detected, and when
 // a page's rel=canonical is trusted.
 
@@ -34,6 +36,8 @@ export function parseHttpUrl(input: string): URL | null {
  */
 export function normalizeUrl(input: string | URL): string {
   const url = new URL(typeof input === "string" ? input.trim() : input.href);
+  const ytId = youtubeVideoId(url.href);
+  if (ytId) return canonicalYoutubeUrl(ytId);
   url.hash = "";
   const query = url.search.startsWith("?") ? url.search.slice(1) : url.search;
   if (query) {

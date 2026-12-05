@@ -10,6 +10,17 @@ import { errorMessage } from "@/lib/error-message";
 import { extractArticle, PageTooLargeError, type ExtractedArticle, type ExtractInput } from "@/lib/extract/extract";
 import { previewIsSummarizable, previewKindOfReason, type PreviewKind } from "@/lib/extract/paywall";
 import { msnArticlePage, msnArticleRef, msnContentUrl } from "@/lib/extract/msn";
+import {
+  canonicalYoutubeUrl,
+  parseExtensionYoutubeCapture,
+  parseYoutubeCaptionsJson3,
+  parseYoutubeCaptionsXml,
+  parseYoutubeWatchHtml,
+  pickCaptionTrack,
+  youtubeVideoId,
+  youtubeVideoPage,
+  type YoutubeVideoData,
+} from "@/lib/extract/youtube";
 import { decodeHtml, isHtmlContentType } from "@/lib/net/decode";
 import { FetchError, safeFetch, type SafeFetchResponse } from "@/lib/net/safe-fetch";
 import { refreshSearchVector } from "@/lib/search-index";
@@ -135,6 +146,52 @@ async function msnPage(url: string): Promise<string | null> {
   }
 }
 
+async function fetchYoutubeCaptions(baseUrl: string): Promise<YoutubeVideoData["captions"]> {
+  let url: URL;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    return [];
+  }
+  url.searchParams.set("fmt", "json3");
+  let response: SafeFetchResponse;
+  try {
+    response = await safeFetch(url.toString(), fetchOptions("application/json, text/xml, */*"));
+  } catch {
+    return [];
+  }
+  if (response.status !== 200) return [];
+  const raw = response.body.toString("utf-8").trim();
+  if (!raw) return [];
+  if (raw.startsWith("{")) {
+    try {
+      return parseYoutubeCaptionsJson3(JSON.parse(raw));
+    } catch {
+      return [];
+    }
+  }
+  if (raw.startsWith("<")) return parseYoutubeCaptionsXml(raw);
+  return [];
+}
+
+/**
+ * Fetches a YouTube video's metadata and captions on the server for URL-only
+ * saves (or when the extension couldn't capture captions).
+ */
+async function youtubeServerData(videoId: string): Promise<YoutubeVideoData | null> {
+  const response = await download(canonicalYoutubeUrl(videoId));
+  const html = decodeHtml(response.body, response.contentType);
+  const parsed = parseYoutubeWatchHtml(html, videoId);
+  if (!parsed) return null;
+  const track = pickCaptionTrack(parsed.captionTracks);
+  const captions = track ? await fetchYoutubeCaptions(track.baseUrl) : [];
+  return {
+    ...parsed.meta,
+    language: track?.languageCode ?? parsed.meta.language,
+    captions,
+  };
+}
+
 /** The addresses the page itself names: its trusted canonical URL, and for our own downloads where redirects ended (link shorteners). */
 function pageKeys(article: Article, pageUrl: string, canonicalHref: string | null): string[] {
   const canonical = trustedCanonicalUrl(pageUrl, canonicalHref);
@@ -200,6 +257,7 @@ export async function processArticle(db: Db, job: Job): Promise<void> {
   let pageUrl = article.url;
   // MSN's article is never in its page, not even in the browser's copy.
   const msn = await msnPage(article.url);
+  const ytId = msn ? null : youtubeVideoId(article.url);
   if (msn) {
     contentSource = "server";
     extracted = extract({
@@ -209,6 +267,50 @@ export async function processArticle(db: Db, job: Job): Promise<void> {
       httpStatus: 200,
       fallbackTitle: article.submittedTitle,
     });
+  } else if (ytId) {
+    const fromExtension = submitted ? parseExtensionYoutubeCapture(submitted, ytId) : null;
+    const ytData =
+      fromExtension && fromExtension.captions.length > 0
+        ? fromExtension
+        : (await youtubeServerData(ytId).catch(() => null)) ?? fromExtension;
+    if (ytData) {
+      contentSource = fromExtension && fromExtension.captions.length > 0 ? "client" : "server";
+      pageUrl = canonicalYoutubeUrl(ytId);
+      extracted = extract({
+        html: youtubeVideoPage(ytData),
+        url: pageUrl,
+        contentSource,
+        httpStatus: 200,
+        fallbackTitle: article.submittedTitle,
+      });
+      if (ytData.captions.length === 0) {
+        extracted = {
+          ...extracted,
+          previewOnly: true,
+          previewKind: "teaser",
+          previewReason: errorMessage("preview.youtubeNoCaptions"),
+        };
+      }
+    } else if (submitted) {
+      contentSource = "client";
+      extracted = extract({
+        html: submitted,
+        url: article.url,
+        contentSource,
+        fallbackTitle: article.submittedTitle,
+      });
+    } else {
+      contentSource = "server";
+      const response = await download(article.url);
+      pageUrl = response.url;
+      extracted = extract({
+        html: decodeHtml(response.body, response.contentType),
+        url: response.url,
+        contentSource,
+        httpStatus: response.status,
+        fallbackTitle: article.submittedTitle,
+      });
+    }
   } else if (submitted) {
     contentSource = "client";
     extracted = extract({

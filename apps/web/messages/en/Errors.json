@@ -32,6 +32,7 @@
       "loginPage": "This looks like a login page rather than the article.",
       "browserCheck": "Instead of the article, the site sent a page that leads to it only once its scripts run in a browser, such as a check that the visitor isn’t a bot.",
       "teaser": "The page shows a paywall and only the start of the article.",
+      "youtubeNoCaptions": "No captions could be read for this video; only its description was saved.",
       "tooShort": "Only a very short text could be read from this page."
     },
     "summary": {
