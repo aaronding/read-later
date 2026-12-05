@@ -15,6 +15,7 @@ import {
   parseExtensionYoutubeCapture,
   parseYoutubeCaptionsJson3,
   parseYoutubeCaptionsXml,
+  parseYoutubePlayerResponse,
   parseYoutubeWatchHtml,
   pickCaptionTrack,
   youtubeVideoId,
@@ -146,50 +147,119 @@ async function msnPage(url: string): Promise<string | null> {
   }
 }
 
-async function fetchYoutubeCaptions(baseUrl: string): Promise<YoutubeVideoData["captions"]> {
-  let url: URL;
-  try {
-    url = new URL(baseUrl);
-  } catch {
-    return [];
-  }
-  url.searchParams.set("fmt", "json3");
-  let response: SafeFetchResponse;
-  try {
-    response = await safeFetch(url.toString(), fetchOptions("application/json, text/xml, */*"));
-  } catch {
-    return [];
-  }
-  if (response.status !== 200) return [];
-  const raw = response.body.toString("utf-8").trim();
-  if (!raw) return [];
-  if (raw.startsWith("{")) {
+function parseCaptionResponseBody(raw: string): YoutubeVideoData["captions"] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith("{")) {
     try {
-      return parseYoutubeCaptionsJson3(JSON.parse(raw));
+      return parseYoutubeCaptionsJson3(JSON.parse(trimmed));
     } catch {
       return [];
     }
   }
-  if (raw.startsWith("<")) return parseYoutubeCaptionsXml(raw);
+  if (trimmed.startsWith("<")) return parseYoutubeCaptionsXml(trimmed);
   return [];
 }
 
-/**
- * Fetches a YouTube video's metadata and captions on the server for URL-only
- * saves (or when the extension couldn't capture captions).
- */
-async function youtubeServerData(videoId: string): Promise<YoutubeVideoData | null> {
-  const response = await download(canonicalYoutubeUrl(videoId));
-  const html = decodeHtml(response.body, response.contentType);
-  const parsed = parseYoutubeWatchHtml(html, videoId);
+async function fetchYoutubeCaptions(baseUrl: string, userAgent?: string): Promise<YoutubeVideoData["captions"]> {
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    return [];
+  }
+  const opts = {
+    ...fetchOptions("application/json, text/xml, */*"),
+    ...(userAgent ? { userAgent } : {}),
+  };
+  const jsonUrl = new URL(parsed.toString());
+  jsonUrl.searchParams.set("fmt", "json3");
+  for (const candidate of [jsonUrl.toString(), parsed.toString()]) {
+    try {
+      const response = await safeFetch(candidate, opts);
+      if (response.status !== 200) continue;
+      const cues = parseCaptionResponseBody(response.body.toString("utf-8"));
+      if (cues.length > 0) return cues;
+    } catch {
+      // try next format
+    }
+  }
+  return [];
+}
+
+const YOUTUBE_ANDROID_UA = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip";
+
+async function youtubeAndroidPlayerData(videoId: string): Promise<YoutubeVideoData | null> {
+  let response: SafeFetchResponse;
+  try {
+    response = await safeFetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
+      ...fetchOptions("application/json"),
+      userAgent: YOUTUBE_ANDROID_UA,
+      method: "POST",
+      contentType: "application/json",
+      body: JSON.stringify({
+        context: {
+          client: {
+            clientName: "ANDROID",
+            clientVersion: "20.10.38",
+            hl: "en",
+          },
+        },
+        videoId,
+      }),
+    });
+  } catch {
+    return null;
+  }
+  if (response.status !== 200) return null;
+  let player: unknown;
+  try {
+    player = JSON.parse(response.body.toString("utf-8"));
+  } catch {
+    return null;
+  }
+  if (!player || typeof player !== "object" || Array.isArray(player)) return null;
+  const parsed = parseYoutubePlayerResponse(player as Record<string, unknown>, videoId);
   if (!parsed) return null;
   const track = pickCaptionTrack(parsed.captionTracks);
-  const captions = track ? await fetchYoutubeCaptions(track.baseUrl) : [];
+  const captions = track ? await fetchYoutubeCaptions(track.baseUrl, YOUTUBE_ANDROID_UA) : [];
   return {
     ...parsed.meta,
     language: track?.languageCode ?? parsed.meta.language,
     captions,
   };
+}
+
+/**
+ * Fetches a YouTube video's metadata and captions on the server for URL-only
+ * saves (or when the extension couldn't capture captions). Tries InnerTube's
+ * Android player first (whose caption URLs don't require a web PO token), then
+ * falls back to the watch HTML.
+ */
+async function youtubeServerData(videoId: string): Promise<YoutubeVideoData | null> {
+  const fromAndroid = await youtubeAndroidPlayerData(videoId);
+  if (fromAndroid && fromAndroid.captions.length > 0) return fromAndroid;
+
+  let fromWatch: YoutubeVideoData | null = null;
+  try {
+    const response = await download(canonicalYoutubeUrl(videoId));
+    const html = decodeHtml(response.body, response.contentType);
+    const parsed = parseYoutubeWatchHtml(html, videoId);
+    if (parsed) {
+      const track = pickCaptionTrack(parsed.captionTracks);
+      const captions = track ? await fetchYoutubeCaptions(track.baseUrl) : [];
+      fromWatch = {
+        ...parsed.meta,
+        language: track?.languageCode ?? parsed.meta.language,
+        captions,
+      };
+    }
+  } catch {
+    // keep Android metadata if watch page failed
+  }
+
+  if (fromWatch && fromWatch.captions.length > 0) return fromWatch;
+  return fromWatch ?? fromAndroid;
 }
 
 /** The addresses the page itself names: its trusted canonical URL, and for our own downloads where redirects ended (link shorteners). */
@@ -269,12 +339,16 @@ export async function processArticle(db: Db, job: Job): Promise<void> {
     });
   } else if (ytId) {
     const fromExtension = submitted ? parseExtensionYoutubeCapture(submitted, ytId) : null;
+    const serverData =
+      fromExtension && fromExtension.captions.length > 0 ? null : await youtubeServerData(ytId).catch(() => null);
     const ytData =
       fromExtension && fromExtension.captions.length > 0
         ? fromExtension
-        : (await youtubeServerData(ytId).catch(() => null)) ?? fromExtension;
+        : serverData && serverData.captions.length > 0
+          ? serverData
+          : fromExtension ?? serverData;
     if (ytData) {
-      contentSource = fromExtension && fromExtension.captions.length > 0 ? "client" : "server";
+      contentSource = ytData === fromExtension ? "client" : "server";
       pageUrl = canonicalYoutubeUrl(ytId);
       extracted = extract({
         html: youtubeVideoPage(ytData),

@@ -32,8 +32,9 @@ describe("youtubeVideoId", () => {
 });
 
 describe("YouTube caption parsing and transcript formatting", () => {
-  it("parses json3 and XML captions and prefers manual over ASR tracks", () => {
+  it("parses json3 and XML captions and prefers manual in the spoken language over other tracks", () => {
     const picked = pickCaptionTrack([
+      { baseUrl: "https://youtube.com/ar", languageCode: "ar" },
       { baseUrl: "https://youtube.com/asr", languageCode: "en", kind: "asr" },
       { baseUrl: "https://youtube.com/manual", languageCode: "en" },
     ]);

@@ -171,13 +171,11 @@ export function extractPlayerResponse(html: string): Record<string, unknown> | n
   return null;
 }
 
-/** Parses video metadata and available caption tracks from a YouTube watch page's HTML. */
-export function parseYoutubeWatchHtml(
-  html: string,
+/** Parses video metadata and available caption tracks from a YouTube player response object (watch HTML or InnerTube). */
+export function parseYoutubePlayerResponse(
+  player: Record<string, unknown>,
   videoId: string,
 ): { meta: YoutubeVideoMeta; captionTracks: YoutubeCaptionTrack[] } | null {
-  const player = extractPlayerResponse(html);
-  if (!player) return null;
   const details = (player.videoDetails ?? {}) as Record<string, unknown>;
   if (typeof details.videoId === "string" && details.videoId !== videoId) return null;
 
@@ -218,10 +216,25 @@ export function parseYoutubeWatchHtml(
   return { meta, captionTracks };
 }
 
-/** Picks the best caption track: manual (non-ASR) over auto-generated, keeping original track order. */
+/** Parses video metadata and available caption tracks from a YouTube watch page's HTML. */
+export function parseYoutubeWatchHtml(
+  html: string,
+  videoId: string,
+): { meta: YoutubeVideoMeta; captionTracks: YoutubeCaptionTrack[] } | null {
+  const player = extractPlayerResponse(html);
+  if (!player) return null;
+  return parseYoutubePlayerResponse(player, videoId);
+}
+
+/** Picks the best caption track: manual in the video's spoken language, then any manual track, then ASR/first track. */
 export function pickCaptionTrack(tracks: YoutubeCaptionTrack[]): YoutubeCaptionTrack | null {
   if (tracks.length === 0) return null;
   const manual = tracks.filter((track) => track.kind !== "asr");
+  const asrLang = tracks.find((track) => track.kind === "asr")?.languageCode;
+  if (asrLang) {
+    const matchingManual = manual.find((track) => track.languageCode === asrLang);
+    if (matchingManual) return matchingManual;
+  }
   if (manual.length > 0) return manual[0]!;
   return tracks[0]!;
 }

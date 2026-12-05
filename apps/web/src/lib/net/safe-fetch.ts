@@ -36,6 +36,9 @@ export interface SafeFetchOptions {
   maxBytes: number;
   maxRedirects?: number;
   accept?: string;
+  method?: "GET" | "POST";
+  body?: string;
+  contentType?: string;
   /** Tests replace DNS. */
   lookup?: typeof dns.lookup;
   /** Tests can allow a local server. Production always uses isBlockedAddress. */
@@ -128,16 +131,23 @@ function requestOnce(url: URL, options: SafeFetchOptions, signal: AbortSignal): 
     throw new FetchError("blocked_address", errorMessage("download.privateAddress", { host }), false);
   }
   const client = url.protocol === "https:" ? https : http;
+  const method = options.method ?? "GET";
+  const bodyBuf = options.body !== undefined ? Buffer.from(options.body, "utf8") : undefined;
+  const headers: http.OutgoingHttpHeaders = {
+    "user-agent": options.userAgent,
+    accept: options.accept ?? "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
+    "accept-encoding": "gzip, deflate, br",
+  };
+  if (bodyBuf !== undefined) {
+    headers["content-type"] = options.contentType ?? "application/json";
+    headers["content-length"] = String(bodyBuf.byteLength);
+  }
   return new Promise((resolve, reject) => {
     const request = client.request(
       url,
       {
-        method: "GET",
-        headers: {
-          "user-agent": options.userAgent,
-          accept: options.accept ?? "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
-          "accept-encoding": "gzip, deflate, br",
-        },
+        method,
+        headers,
         lookup: guardedLookup(options.lookup ?? dns.lookup, isBlocked),
         // Browsers and curl name the protocol they'll speak in the TLS
         // handshake (ALPN). Node leaves it out unless asked, and some sites'
@@ -153,7 +163,8 @@ function requestOnce(url: URL, options: SafeFetchOptions, signal: AbortSignal): 
       if (signal.aborted) return reject(signal.reason);
       reject(new FetchError("network", errorMessage("download.failed", { detail: error.message }), true));
     });
-    request.end();
+    if (bodyBuf !== undefined) request.end(bodyBuf);
+    else request.end();
   });
 }
 
@@ -207,8 +218,9 @@ export async function safeFetch(rawUrl: string, options: SafeFetchOptions): Prom
   const redirects: string[] = [];
   try {
     let url = checkUrl(rawUrl);
+    let hopOptions = options;
     for (;;) {
-      const hop = await requestOnce(url, options, controller.signal);
+      const hop = await requestOnce(url, hopOptions, controller.signal);
       const status = hop.response.statusCode ?? 0;
       const location = hop.response.headers.location;
       if (REDIRECT_STATUSES.has(status) && location) {
@@ -219,6 +231,9 @@ export async function safeFetch(rawUrl: string, options: SafeFetchOptions): Prom
         }
         url = checkUrl(new URL(location, url).href);
         redirects.push(url.href);
+        if (status === 301 || status === 302 || status === 303) {
+          hopOptions = { ...hopOptions, method: "GET", body: undefined, contentType: undefined };
+        }
         continue;
       }
       const body = await readBody(hop, options.maxBytes, controller.signal);
