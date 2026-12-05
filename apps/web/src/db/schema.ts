@@ -351,7 +351,7 @@ export const summaryTranslations = pgTable(
   ],
 );
 
-export type AiUsageKind = "summary" | "translation";
+export type AiUsageKind = "summary" | "translation" | "qa";
 
 // Every answer Claude gave, usable or not, for cost reports and limits.
 // Summaries and translations are written again or removed, so their own rows
@@ -447,6 +447,34 @@ export const articleTags = pgTable(
   (t) => [primaryKey({ columns: [t.articleId, t.tagId] }), index("article_tags_tag_id_idx").on(t.tagId)],
 );
 
+// Questions a user asked about an article in the reader, and the AI's answers.
+// Synced per account and removed with the article or individually by the user.
+export const articleQuestions = pgTable(
+  "article_questions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    articleId: uuid("article_id")
+      .notNull()
+      .references(() => articles.id, { onDelete: "cascade" }),
+    question: text("question").notNull(),
+    answer: text("answer").notNull(),
+    model: text("model").notNull(),
+    servedModel: text("served_model"),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 6, mode: "number" }),
+    durationMs: integer("duration_ms"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("article_questions_article_created_idx").on(t.articleId, t.createdAt),
+    index("article_questions_user_id_idx").on(t.userId),
+  ],
+);
+
 // What a user sent from the About page's feedback form, for the admins to
 // read in /admin/feedback. It goes with its user.
 export const feedback = pgTable(
@@ -465,6 +493,7 @@ export const feedback = pgTable(
 export type Article = typeof articles.$inferSelect;
 export type Summary = typeof summaries.$inferSelect;
 export type SummaryTranslation = typeof summaryTranslations.$inferSelect;
+export type ArticleQuestion = typeof articleQuestions.$inferSelect;
 export type AiUsage = typeof aiUsage.$inferSelect;
 export type Job = typeof jobs.$inferSelect;
 export type ApiToken = typeof apiTokens.$inferSelect;

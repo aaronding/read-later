@@ -15,27 +15,7 @@ Stage 1 is built. The later stages are listed so you don't design them out; [the
 
 ## The plan after stage 1
 
-Parts of stages 2 and 3 are built too: the monthly AI limit, sign-in open to everyone, the privacy page, offline reading (v1), Gemini 4 Neon & Hydrogen support alongside Claude, and the extension's listings on Firefox Add-ons and the Chrome Web Store.
-
-### Planned next (in order)
-
-1. **Dependency upgrades & PR CI.**
-   - Keep `next` / `@next/env` and security-sensitive packages up to date within `pnpm-workspace.yaml`'s release-age rules.
-   - GitHub Actions CI running `pnpm typecheck` and `pnpm test` on PRs and `main`.
-2. **Engineering & performance improvements.**
-   - Deduplicate `getArticle()` per request on the reader page with React `cache()`.
-   - Per-provider / per-model breakdown and Postgres database size on `/admin/usage`.
-   - Comparison mode tuning for 5 models: raise default `JOBS_CONCURRENCY` to `5` and let admins pick which models run in comparison mode.
-   - Faster CJK search with Postgres `pg_trgm` GIN indexes, including `key_points`.
-   - Gate visible models by configured API keys (`ANTHROPIC_API_KEY` / `GEMINI_API_KEY`).
-3. **Smarter offline PWA** (building on offline reading v1).
-   - Queue offline Archive, Favorite and Delete actions in IndexedDB and sync them automatically when back online.
-   - Device-local setting to auto-keep the latest N unread Inbox articles offline (Off / 10 / 25 / 50).
-4. **YouTube & newsletter capture.**
-   - **YouTube:** browser extension captures captions + metadata from the user's session, with server-side fallback for URL-only saves; reader displays a clean timestamped transcript and thumbnail link (keeping strict `frame-src 'none'` CSP).
-   - **Newsletters (email-to-save):** per-user secret address on a subdomain (e.g. `<token>@in.readsooner.com`) managed in Settings, parsed by a Cloudflare Email Worker and ingested through a protected `/api/save/email` endpoint.
-5. **"Ask this article" Q&A.**
-   - Live-streamed answers in the reader, saved as a per-article Q&A thread in Postgres (synced across devices, deletable, included in exports), powered by a configurable fast/cheap model (e.g. Gemini 4 Hydrogen or Claude Haiku 5.5) and metered under `ai_usage` and the monthly AI allowance.
+Parts of stages 2 and 3 are built too: the monthly AI limit, sign-in open to everyone, the privacy page, Gemini 4 Neon & Hydrogen support alongside Claude, the extension's listings on Firefox Add-ons and the Chrome Web Store, PR CI, per-model/per-provider usage & DB size reporting, selective comparison models, `pg_trgm` CJK search, smarter offline PWA (queued offline actions + auto-keep), YouTube transcript capture, per-user newsletter inbox capture, and live-streamed "Ask this article" Q&A.
 
 ### Todo / Backlog (later)
 

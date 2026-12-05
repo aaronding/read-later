@@ -10,6 +10,20 @@
     "openTheOriginal": "<link>Ouvrez l’original</link>.",
     "deleteConfirm": "Supprimer cet article et ses résumés ?",
     "actionsLabel": "Actions sur l’article",
-    "backTo": "{list, select, inbox {Retour à la boîte de réception} favorites {Retour aux favoris} archive {Retour aux archives} triage {Retour au triage} other {Retour}}"
+    "backTo": "{list, select, inbox {Retour à la boîte de réception} favorites {Retour aux favoris} archive {Retour aux archives} triage {Retour au triage} other {Retour}}",
+    "qa": {
+      "heading": "Interroger cet article",
+      "count": "{count, plural, one {# question} other {# questions}}",
+      "inputLabel": "Poser une question sur cet article",
+      "placeholder": "Poser une question sur cet article…",
+      "ask": "Demander",
+      "answering": "Réponse en cours…",
+      "stop": "Arrêter",
+      "delete": "Supprimer",
+      "failed": "Impossible d’obtenir une réponse. Réessayez.",
+      "deleteFailed": "Impossible de supprimer cette question.",
+      "paused": "Les questions sont en pause jusqu’au renouvellement de l’allocation IA le mois prochain.",
+      "limitReached": "Vous avez atteint la limite de {max, plural, one {# question} other {# questions}} pour cet article."
+    }
   }
 }

@@ -84,6 +84,17 @@ export function initialDefaultModel(): SummaryModel {
   return "claude-sonnet-5-5";
 }
 
+/**
+ * The fast, low-cost model used for "Ask this article" Q&A: QA_MODEL when
+ * set, otherwise Gemini 4 Hydrogen if Google is configured, else Claude Haiku 5.5.
+ */
+export function qaModel(): SummaryModel {
+  const fromEnv = envString("QA_MODEL", "");
+  if (isSummaryModel(fromEnv)) return fromEnv;
+  if (isProviderConfigured("google")) return "gemini-4-hydrogen";
+  return "claude-haiku-5-5";
+}
+
 export function modelLabel(model: string): string {
   return isSummaryModel(model) ? MODEL_INFO[model].label : model;
 }

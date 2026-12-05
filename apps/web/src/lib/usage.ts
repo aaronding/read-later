@@ -109,6 +109,7 @@ export interface UsageReportRow {
   name: string;
   summaries: number;
   translations: number;
+  questions: number;
   inputTokens: number;
   outputTokens: number;
   /** The estimated cost of the answers whose price is known. */
@@ -140,6 +141,7 @@ export async function usageReport(db: Db, period: UsagePeriod, now = new Date())
       name: users.name,
       summaries: sql<number>`count(*) filter (where ${aiUsage.kind} = 'summary')`.mapWith(Number),
       translations: sql<number>`count(*) filter (where ${aiUsage.kind} = 'translation')`.mapWith(Number),
+      questions: sql<number>`count(*) filter (where ${aiUsage.kind} = 'qa')`.mapWith(Number),
       inputTokens: sql<number>`sum(${aiUsage.inputTokens})`.mapWith(Number),
       outputTokens: sql<number>`sum(${aiUsage.outputTokens})`.mapWith(Number),
       costUsd: cost,
@@ -161,6 +163,7 @@ export interface ModelUsageReportRow {
   provider: ModelProvider | "other";
   summaries: number;
   translations: number;
+  questions: number;
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
@@ -185,6 +188,7 @@ export async function modelUsageReport(db: Db, period: UsagePeriod, now = new Da
       model: aiUsage.model,
       summaries: sql<number>`count(*) filter (where ${aiUsage.kind} = 'summary')`.mapWith(Number),
       translations: sql<number>`count(*) filter (where ${aiUsage.kind} = 'translation')`.mapWith(Number),
+      questions: sql<number>`count(*) filter (where ${aiUsage.kind} = 'qa')`.mapWith(Number),
       inputTokens: sql<number>`sum(${aiUsage.inputTokens})`.mapWith(Number),
       outputTokens: sql<number>`sum(${aiUsage.outputTokens})`.mapWith(Number),
       costUsd: cost,

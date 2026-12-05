@@ -10,6 +10,20 @@
     "openTheOriginal": "<link>開啟原文</link>。",
     "deleteConfirm": "要刪除這篇文章及其摘要嗎？",
     "actionsLabel": "文章動作",
-    "backTo": "{list, select, inbox {返回收件匣} favorites {返回我的最愛} archive {返回封存} triage {返回整理} other {返回}}"
+    "backTo": "{list, select, inbox {返回收件匣} favorites {返回我的最愛} archive {返回封存} triage {返回整理} other {返回}}",
+    "qa": {
+      "heading": "針對這篇文章提問",
+      "count": "{count, plural, other {# 個提問}}",
+      "inputLabel": "針對這篇文章提問",
+      "placeholder": "針對這篇文章提問…",
+      "ask": "提問",
+      "answering": "正在回答…",
+      "stop": "停止",
+      "delete": "刪除",
+      "failed": "無法取得回答，請再試一次。",
+      "deleteFailed": "無法刪除這個提問。",
+      "paused": "本月的 AI 額度已用完，下個月起可繼續提問。",
+      "limitReached": "這篇文章已達到 {max, plural, other {# 個提問}}的上限。"
+    }
   }
 }

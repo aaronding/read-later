@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { ArticleQA } from "@/components/article-qa";
 import { ArticleStatus, isBusy } from "@/components/article-status";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { FolderMenu } from "@/components/folder-menu";
@@ -14,12 +15,14 @@ import { FloatingBack } from "@/components/reader-navigation";
 import { SummaryCard } from "@/components/summary-card";
 import { SuggestedTags } from "@/components/suggested-tags";
 import { SummaryTranslations } from "@/components/summary-translations";
+import { modelLabel, qaModel } from "@/config/models";
 import { getDb } from "@/db";
 import { storedMessageText } from "@/i18n/stored-message";
 import { getAllowance } from "@/lib/allowance";
 import { isAdmin, requireUser } from "@/lib/auth";
 import { listFolders } from "@/lib/folders";
 import { getArticle, shownSummary } from "@/lib/library";
+import { listArticleQuestions, qaLimitForUser } from "@/lib/qa";
 import { readerBack } from "@/lib/reader-origin";
 import { listTranslations, translationRunsLeft } from "@/lib/translations";
 
@@ -39,7 +42,11 @@ export default async function ReaderPage({ params, searchParams }: Props) {
   const user = await requireUser(`/articles/${id}`);
   const admin = isAdmin(user);
   const db = getDb();
-  const [found, folders] = await Promise.all([loadArticle(user.id, id), listFolders(db, user.id)]);
+  const [found, folders, questions] = await Promise.all([
+    loadArticle(user.id, id),
+    listFolders(db, user.id),
+    listArticleQuestions(db, user.id, id),
+  ]);
   if (!found) notFound();
   const { article } = found;
   const back = readerBack(from, Boolean(article.archivedAt));
@@ -135,6 +142,30 @@ export default async function ReaderPage({ params, searchParams }: Props) {
             </p>
           )
         )
+      )}
+
+      {article.textContent?.trim() && (
+        <ArticleQA
+          articleId={article.id}
+          initialQuestions={questions.map((row) => ({
+            id: row.id,
+            question: row.question,
+            answer: row.answer,
+            model: row.model,
+            createdAt: row.createdAt.toISOString(),
+            ...(admin
+              ? {
+                  servedModel: row.servedModel,
+                  costUsd: row.costUsd,
+                  durationMs: row.durationMs,
+                }
+              : {}),
+          }))}
+          qaModelName={modelLabel(qaModel())}
+          limit={qaLimitForUser(user.email)}
+          paused={allowance.reached}
+          admin={admin}
+        />
       )}
 
       {article.contentHtml ? (

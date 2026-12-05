@@ -69,6 +69,20 @@
       "apiKeyRejected": "The AI service didn’t accept the API key. Check {variable}, restart the app (redeploy it on {vercel}), then try the translation again.",
       "apiKeyRejectedWithDetail": "The AI service didn’t accept the API key ({detail}). Check {variable}, restart the app (redeploy it on {vercel}), then try the translation again.",
       "monthlyLimit": "this month’s AI allowance is used up. Use Retry once the new month starts."
+    },
+    "qa": {
+      "invalidQuestion": "Ask a question up to {max, number} characters.",
+      "notFound": "Article not found.",
+      "noText": "There is no article text to ask about yet.",
+      "monthlyLimit": "This month’s AI allowance is used up. Try again next month.",
+      "limitReached": "You’ve already asked {max, plural, one {# question} other {# questions}} on this article, the most allowed.",
+      "declined": "The AI declined to answer this question.",
+      "declinedCategory": "The AI declined to answer this question ({category, select, cyber {cyber} bio {bio} frontier_llm {frontier llm} reasoning_extraction {reasoning extraction} general_harms {general harms} other {{category}}}).",
+      "cutOff": "The answer was cut off before it was finished.",
+      "tooLong": "The article is too long for this model.",
+      "empty": "The AI returned no answer.",
+      "apiKeyRejected": "The AI service didn’t accept the API key. Check {variable}, restart the app (redeploy it on {vercel}), then try again.",
+      "apiKeyRejectedWithDetail": "The AI service didn’t accept the API key ({detail}). Check {variable}, restart the app (redeploy it on {vercel}), then try again."
     }
   }
 }

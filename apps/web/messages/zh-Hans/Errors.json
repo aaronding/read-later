@@ -69,6 +69,20 @@
       "apiKeyRejected": "AI 服务 不接受此 API 密钥。请检查 {variable}，重启应用（在 {vercel} 上则重新部署），然后重新翻译。",
       "apiKeyRejectedWithDetail": "AI 服务 不接受此 API 密钥（{detail}）。请检查 {variable}，重启应用（在 {vercel} 上则重新部署），然后重新翻译。",
       "monthlyLimit": "本月的 AI 额度已用完。新的一个月开始后，请点“重试”。"
+    },
+    "qa": {
+      "invalidQuestion": "请输入不超过 {max, number} 个字符的问题。",
+      "notFound": "未找到文章。",
+      "noText": "这篇文章还没有可供提问的正文内容。",
+      "monthlyLimit": "本月的 AI 额度已用完。请下个月再试。",
+      "limitReached": "你已针对这篇文章提问 {max, plural, other {# 次}}，已达上限。",
+      "declined": "AI 拒绝回答这个问题。",
+      "declinedCategory": "AI 拒绝回答这个问题（{category, select, cyber {网络安全} bio {生物安全} frontier_llm {前沿大模型} reasoning_extraction {推理过程提取} general_harms {一般性危害} other {{category}}}）。",
+      "cutOff": "回答在完成前被截断。",
+      "tooLong": "文章太长，此模型无法处理。",
+      "empty": "AI 未返回回答。",
+      "apiKeyRejected": "AI 服务不接受此 API 密钥。请检查 {variable}，重启应用（在 {vercel} 上则重新部署），然后再试。",
+      "apiKeyRejectedWithDetail": "AI 服务不接受此 API 密钥（{detail}）。请检查 {variable}，重启应用（在 {vercel} 上则重新部署），然后再试。"
     }
   }
 }
