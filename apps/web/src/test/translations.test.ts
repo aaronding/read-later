@@ -2,6 +2,7 @@
 // job that makes it, and what happens when the summary is written again.
 // The Claude API is faked and PGlite stands in for Postgres.
 import Anthropic from "@anthropic-ai/sdk";
+import { ApiError, FinishReason, ThinkingLevel, type GenerateContentParameters, type GenerateContentResponse, type GoogleGenAI } from "@google/genai";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db";
@@ -12,7 +13,7 @@ import { processJobs } from "@/lib/jobs/process";
 import { listArticles } from "@/lib/library";
 import { refreshSearchVector } from "@/lib/search-index";
 import { MAX_TRANSLATION_RUNS_PER_SUMMARY, baseLanguage, translationTargets } from "@/lib/summarize/languages";
-import { setAnthropicClient } from "@/lib/summarize/summarize";
+import { setAnthropicClient, setGeminiClient } from "@/lib/summarize/summarize";
 import { TRANSLATION_SYSTEM_PROMPT, buildTranslationMessage } from "@/lib/summarize/translation-prompt";
 import {
   TranslationRequestError,
@@ -79,11 +80,15 @@ function promptOf(params: StreamParams): string {
 }
 
 /** Translates by putting the language in front of each line, as a fake should. */
-function fakeTranslation(params: StreamParams, extraPoint = false) {
-  const target = /<target_language>\s*(\S+)/.exec(promptOf(params))?.[1] ?? "?";
-  const summary = JSON.parse(/<summary[^>]*>\s*([\s\S]*?)\s*<\/summary>/.exec(promptOf(params))![1]!);
+function fakeTranslationFromPrompt(prompt: string, extraPoint = false) {
+  const target = /<target_language>\s*(\S+)/.exec(prompt)?.[1] ?? "?";
+  const summary = JSON.parse(/<summary[^>]*>\s*([\s\S]*?)\s*<\/summary>/.exec(prompt)![1]!);
   const points = (summary.key_points as string[]).map((point) => `[${target}] ${point}`);
   return { tldr: `[${target}] ${summary.tldr}`, key_points: extraPoint ? [...points, "extra"] : points };
+}
+
+function fakeTranslation(params: StreamParams, extraPoint = false) {
+  return fakeTranslationFromPrompt(promptOf(params), extraPoint);
 }
 
 const answer = (json: unknown): Partial<Anthropic.Beta.BetaMessage> => ({
@@ -143,6 +148,26 @@ const fakeClient = {
   },
 } as unknown as Anthropic;
 
+const geminiRequests: GenerateContentParameters[] = [];
+let geminiReply: (params: GenerateContentParameters) => Partial<GenerateContentResponse> | Promise<Partial<GenerateContentResponse>> = (params) => ({
+  modelVersion: params.model,
+  text: JSON.stringify(fakeTranslationFromPrompt(String(params.contents))),
+  candidates: [{ finishReason: FinishReason.STOP }],
+  usageMetadata: { promptTokenCount: 300, candidatesTokenCount: 90, thoughtsTokenCount: 30 },
+});
+
+const fakeGeminiClient = {
+  models: {
+    async generateContentStream(params: GenerateContentParameters) {
+      geminiRequests.push(params);
+      const chunk = await geminiReply(params);
+      return (async function* () {
+        yield chunk as GenerateContentResponse;
+      })();
+    },
+  },
+} as unknown as GoogleGenAI;
+
 // ---------------------------------------------------------------------------
 
 let db: Db;
@@ -156,17 +181,26 @@ beforeAll(async () => {
   await createTestUser(db);
   await createTestUser(db, "other@example.com", "user-2");
   setAnthropicClient(fakeClient);
+  setGeminiClient(fakeGeminiClient);
 });
 
 afterAll(async () => {
   setAnthropicClient(undefined);
+  setGeminiClient(undefined);
   await close();
 });
 
 beforeEach(async () => {
   requests.length = 0;
+  geminiRequests.length = 0;
   breakOff = null;
   reply = (params) => answer(fakeTranslation(params));
+  geminiReply = (params) => ({
+    modelVersion: params.model,
+    text: JSON.stringify(fakeTranslationFromPrompt(String(params.contents))),
+    candidates: [{ finishReason: FinishReason.STOP }],
+    usageMetadata: { promptTokenCount: 300, candidatesTokenCount: 90, thoughtsTokenCount: 30 },
+  });
   await db.delete(jobs);
   await db.delete(aiUsage);
   await db.delete(articles);
@@ -233,6 +267,56 @@ describe("asking for a translation", () => {
     await requestTranslation(db, { userId: "user-1", summaryId: summary.id, language: "fr" });
     await processJobs({ db });
     expect(requests[0]).toMatchObject({ model: "claude-opus-5-5", fallbacks: "default", betas: ["server-side-fallback-2026-07-01"] });
+  });
+
+  it("translates a Gemini summary with Gemini, counting thought tokens and naming GEMINI_API_KEY on auth failure", async () => {
+    await db.update(summaries).set({ model: "gemini-4-neon" }).where(eq(summaries.id, summary.id));
+    await requestTranslation(db, { userId: "user-1", summaryId: summary.id, language: "fr" });
+    expect(await processJobs({ db })).toMatchObject({ succeeded: 1, failed: 0 });
+    expect(requests).toEqual([]);
+    expect(geminiRequests).toHaveLength(1);
+    expect(geminiRequests[0]).toMatchObject({
+      model: "gemini-4-neon",
+      config: {
+        systemInstruction: TRANSLATION_SYSTEM_PROMPT,
+        responseMimeType: "application/json",
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      },
+    });
+    const [stored] = await translationRows();
+    expect(stored).toMatchObject({
+      status: "ready",
+      model: "gemini-4-neon",
+      servedModel: "gemini-4-neon",
+      tldr: "[French,] Community orchards are returning to public land.",
+      inputTokens: 300,
+      outputTokens: 120,
+    });
+    expect(stored!.costUsd).toBeCloseTo((300 * 3 + 120 * 15) / 1e6, 8);
+
+    await deleteTranslation(db, "user-1", stored!.id);
+    geminiReply = () =>
+      Promise.reject(
+        new ApiError({
+          status: 400,
+          message: JSON.stringify({
+            error: {
+              code: 400,
+              message: "API key not valid.",
+              status: "INVALID_ARGUMENT",
+              details: [{ reason: "API_KEY_INVALID" }],
+            },
+          }),
+        }),
+      );
+    await requestTranslation(db, { userId: "user-1", summaryId: summary.id, language: "zh-Hans" });
+    expect(await processJobs({ db })).toMatchObject({ failed: 1 });
+    const [failed] = await translationRows();
+    expect(failed!.errorMessage).toMatchObject({
+      key: "translation.apiKeyRejectedWithDetail",
+      values: { variable: "GEMINI_API_KEY" },
+    });
+    expect(failed!.error).toContain("GEMINI_API_KEY");
   });
 
   it("refuses the summary's own language, Chinese counting as one", async () => {

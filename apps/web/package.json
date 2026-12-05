@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.133.0",
+    "@google/genai": "3.6.1",
     "@mozilla/readability": "0.6.0",
     "@next/env": "16.4.1",
     "@read-later/brand": "workspace:*",

@@ -2,7 +2,7 @@ import { and, count, desc, eq, gte, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { aiUsage, users, type AiUsageKind } from "@/db/schema";
 import { HIGHEST_PRICE } from "@/config/models";
-import type { ClaudeUsage } from "@/lib/summarize/summarize";
+import type { ModelUsage } from "@/lib/summarize/summarize";
 
 // What each answer from Claude used, whoever asked for it. The rows of
 // summaries and translations keep only their latest answer.
@@ -33,7 +33,7 @@ function isForeignKeyViolation(error: unknown): boolean {
  * Records one answer from Claude. An article deleted while Claude was
  * answering takes its id along, but the answer is still recorded.
  */
-export async function recordUsage(db: Db, owner: UsageOwner, usage: ClaudeUsage): Promise<void> {
+export async function recordUsage(db: Db, owner: UsageOwner, usage: ModelUsage): Promise<void> {
   const values = { ...owner, language: owner.language ?? null, ...usage };
   try {
     await db.insert(aiUsage).values(values);
@@ -56,7 +56,7 @@ export async function reserveRun(db: Db, owner: UsageOwner): Promise<string> {
   return row!.id;
 }
 
-export async function fillUsage(db: Db, id: string, usage: ClaudeUsage): Promise<void> {
+export async function fillUsage(db: Db, id: string, usage: ModelUsage): Promise<void> {
   await db.update(aiUsage).set(usage).where(eq(aiUsage.id, id));
 }
 

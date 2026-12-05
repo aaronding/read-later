@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { SummaryModel } from "@/config/models";
 import { errorMessage } from "@/lib/error-message";
 import type { TranslationLanguage } from "./languages";
-import { SummaryError, askClaude, type ClaudeAnswer, type ClaudeRequest, type FailureMessages } from "./summarize";
+import { SummaryError, askModel, type FailureMessages, type ModelAnswer, type ModelRequest } from "./summarize";
 import {
   TRANSLATION_JSON_SCHEMA,
   TRANSLATION_SYSTEM_PROMPT,
@@ -26,7 +26,7 @@ const TRANSLATION_FAILURES: FailureMessages = {
   apiKeyRejectedWithDetail: "translation.apiKeyRejectedWithDetail",
 };
 
-export interface TranslationResult extends Omit<ClaudeAnswer, "json"> {
+export interface TranslationResult extends Omit<ModelAnswer, "json"> {
   tldr: string;
   keyPoints: string[];
 }
@@ -36,11 +36,11 @@ export interface TranslateInput {
   model: SummaryModel;
   summary: SummaryToTranslate;
   target: TranslationLanguage;
-  onAnswer: ClaudeRequest["onAnswer"];
+  onAnswer: ModelRequest["onAnswer"];
 }
 
 export async function translateSummary({ model, summary, target, onAnswer }: TranslateInput): Promise<TranslationResult> {
-  const { json, ...call } = await askClaude({
+  const { json, ...call } = await askModel({
     model,
     system: TRANSLATION_SYSTEM_PROMPT,
     user: buildTranslationMessage(summary, target),

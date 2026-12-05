@@ -1,25 +1,36 @@
 import { envString } from "./env";
 
-// The three models the owner wants to compare. Model IDs are exact; never
-// add date suffixes.
-export const SUMMARY_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] as const;
+export type ModelProvider = "anthropic" | "google";
+
+// The models the owner wants to compare. Model IDs are exact; never add date
+// suffixes.
+export const SUMMARY_MODELS = [
+  "claude-opus-5-5",
+  "claude-sonnet-5-5",
+  "claude-haiku-5-5",
+  "gemini-4-neon",
+  "gemini-4-hydrogen",
+] as const;
 export type SummaryModel = (typeof SUMMARY_MODELS)[number];
 
 export interface ModelInfo {
+  provider: ModelProvider;
   label: string;
   shortLabel: string;
   /**
    * Opus 5.5 and Sonnet 5.5 support server-side refusal fallback
-   * (`fallbacks: "default"`); Haiku 5.5 does not, and a fallback list on it
-   * is a 400.
+   * (`fallbacks: "default"`); Haiku 5.5 and Gemini models do not, and a
+   * fallback list on Haiku is a 400.
    */
   serverFallback: boolean;
 }
 
 export const MODEL_INFO: Record<SummaryModel, ModelInfo> = {
-  "claude-opus-5-5": { label: "Claude Opus 5.5", shortLabel: "Opus", serverFallback: true },
-  "claude-sonnet-5-5": { label: "Claude Sonnet 5.5", shortLabel: "Sonnet", serverFallback: true },
-  "claude-haiku-5-5": { label: "Claude Haiku 5.5", shortLabel: "Haiku", serverFallback: false },
+  "claude-opus-5-5": { provider: "anthropic", label: "Claude Opus 5.5", shortLabel: "Opus", serverFallback: true },
+  "claude-sonnet-5-5": { provider: "anthropic", label: "Claude Sonnet 5.5", shortLabel: "Sonnet", serverFallback: true },
+  "claude-haiku-5-5": { provider: "anthropic", label: "Claude Haiku 5.5", shortLabel: "Haiku", serverFallback: false },
+  "gemini-4-neon": { provider: "google", label: "Gemini 4 Neon", shortLabel: "Neon", serverFallback: false },
+  "gemini-4-hydrogen": { provider: "google", label: "Gemini 4 Hydrogen", shortLabel: "Hydrogen", serverFallback: false },
 };
 
 export function isSummaryModel(value: unknown): value is SummaryModel {
@@ -37,10 +48,10 @@ export function modelLabel(model: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Prices in US dollars per million tokens, from Anthropic's published rates
-// (October 2026). Used to estimate what each summary cost. Models other than
-// the three above appear because a declined request can be answered by a
-// fallback model.
+// Prices in US dollars per million tokens, from Anthropic's and Google's
+// published rates (late 2026). Used to estimate what each summary cost.
+// Models other than the ones above appear because a declined Claude request
+// can be answered by a fallback model.
 // ---------------------------------------------------------------------------
 
 interface Price {
@@ -54,7 +65,9 @@ const PRICES: Record<string, Price> = {
   "claude-opus-5-5": { input: 4, output: 20 },
   "claude-sonnet-5-5": { input: 2, output: 10 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5, longPrompt: { overInputTokens: 100_000, input: 0.5, output: 2.5 } },
-  // Possible fallback models.
+  "gemini-4-neon": { input: 3, output: 15 },
+  "gemini-4-hydrogen": { input: 1.5, output: 7.5 },
+  // Possible Anthropic fallback models.
   "claude-opus-5": { input: 5, output: 25 },
   "claude-opus-4-8": { input: 5, output: 25 },
   "claude-sonnet-5": { input: 2, output: 10 },
