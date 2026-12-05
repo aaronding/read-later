@@ -17,7 +17,12 @@
       "unpriced": "{count, plural, other {# 次回答}}没有已知价格",
       "empty": "{period, select, week {最近 12 周没有 AI 的回答。} month {最近 12 个月没有 AI 的回答。} other {还没有 AI 的回答。}}",
       "ofLimit": "占每月上限的 {share, number, percent}",
-      "noLimit": "无每月上限"
+      "noLimit": "无每月上限",
+      "databaseHeading": "数据库",
+      "databaseSize": "已用 {used} MB / 1 GB 免费额度（{share, number, percent}）",
+      "byModel": "按模型",
+      "model": "模型",
+      "otherProvider": "其他"
     },
     "feedback": {
       "title": "反馈",

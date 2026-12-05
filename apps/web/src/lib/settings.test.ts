@@ -1,11 +1,11 @@
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/db";
 import { userAppearance, userSettings } from "@/db/schema";
 import { createTestDb, createTestUser } from "@/test/db";
 import { DEFAULT_APPEARANCE } from "./appearance";
-import { getAppearance, getSettings, saveAppearance, updateSettings } from "./settings";
-import { initialDefaultModel } from "@/config/models";
+import { getAppearance, getSettings, modelsForNewSave, saveAppearance, updateSettings } from "./settings";
+import { SUMMARY_MODELS, availableModels, initialDefaultModel } from "@/config/models";
 
 let db: Db;
 let close: () => Promise<void>;
@@ -48,14 +48,73 @@ describe("language", () => {
   it("is saved without fixing the default model, which still comes from the environment", async () => {
     await updateSettings(db, "user-2", { locale: "zh-Hant" });
     const [row] = await db.select().from(userSettings).where(eq(userSettings.userId, "user-2"));
-    expect(row).toMatchObject({ locale: "zh-Hant", defaultModel: null, comparisonMode: false });
-    expect(await getSettings(db, "user-2")).toEqual({ defaultModel: initialDefaultModel(), comparisonMode: false, locale: "zh-Hant" });
+    expect(row).toMatchObject({ locale: "zh-Hant", defaultModel: null, comparisonMode: false, comparisonModels: null });
+    expect(await getSettings(db, "user-2")).toEqual({
+      defaultModel: initialDefaultModel(),
+      comparisonMode: false,
+      comparisonModels: null,
+      locale: "zh-Hant",
+    });
   });
 
   it("is kept when the summary settings change, and cleared by Automatic", async () => {
     await updateSettings(db, "user-2", { defaultModel: "claude-haiku-5-5", comparisonMode: true });
-    expect(await getSettings(db, "user-2")).toEqual({ defaultModel: "claude-haiku-5-5", comparisonMode: true, locale: "zh-Hant" });
+    expect(await getSettings(db, "user-2")).toEqual({
+      defaultModel: "claude-haiku-5-5",
+      comparisonMode: true,
+      comparisonModels: null,
+      locale: "zh-Hant",
+    });
     await updateSettings(db, "user-2", { locale: null });
     expect(await getSettings(db, "user-2")).toMatchObject({ defaultModel: "claude-haiku-5-5", locale: null });
+  });
+});
+
+describe("comparison models and API-key gating", () => {
+  const savedAnthropic = process.env.ANTHROPIC_API_KEY;
+  const savedGemini = process.env.GEMINI_API_KEY;
+  const savedDefault = process.env.DEFAULT_SUMMARY_MODEL;
+
+  afterEach(() => {
+    if (savedAnthropic === undefined) delete process.env.ANTHROPIC_API_KEY;
+    else process.env.ANTHROPIC_API_KEY = savedAnthropic;
+    if (savedGemini === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = savedGemini;
+    if (savedDefault === undefined) delete process.env.DEFAULT_SUMMARY_MODEL;
+    else process.env.DEFAULT_SUMMARY_MODEL = savedDefault;
+  });
+
+  it("gates availableModels and initialDefaultModel by configured provider keys", () => {
+    delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.DEFAULT_SUMMARY_MODEL;
+    expect(availableModels()).toEqual([...SUMMARY_MODELS]);
+    expect(initialDefaultModel()).toBe("claude-sonnet-5-5");
+
+    process.env.ANTHROPIC_API_KEY = "sk-ant-test";
+    expect(availableModels()).toEqual(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
+    expect(initialDefaultModel()).toBe("claude-sonnet-5-5");
+
+    delete process.env.ANTHROPIC_API_KEY;
+    process.env.GEMINI_API_KEY = "gemini-test";
+    expect(availableModels()).toEqual(["gemini-4-neon", "gemini-4-hydrogen"]);
+    expect(initialDefaultModel()).toBe("gemini-4-neon");
+
+    process.env.ANTHROPIC_API_KEY = "sk-ant-test";
+    expect(availableModels()).toEqual([...SUMMARY_MODELS]);
+  });
+
+  it("uses chosen comparisonModels for admins and always includes defaultModel first", async () => {
+    delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    await updateSettings(db, "user-1", {
+      defaultModel: "claude-sonnet-5-5",
+      comparisonMode: true,
+      comparisonModels: ["gemini-4-neon", "gemini-4-hydrogen"],
+    });
+    const saved = await getSettings(db, "user-1");
+    expect(saved.comparisonModels).toEqual(["gemini-4-neon", "gemini-4-hydrogen"]);
+    expect(modelsForNewSave(saved, true)).toEqual(["claude-sonnet-5-5", "gemini-4-neon", "gemini-4-hydrogen"]);
+    expect(modelsForNewSave(saved, false)).toEqual(["claude-sonnet-5-5"]);
   });
 });

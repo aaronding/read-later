@@ -17,7 +17,12 @@
       "unpriced": "{count, plural, one {# answer} other {# answers}} without a known price",
       "empty": "{period, select, week {No AI answers in the last 12 weeks.} month {No AI answers in the last 12 months.} other {No AI answers yet.}}",
       "ofLimit": "{share, number, percent} of the monthly limit",
-      "noLimit": "No monthly limit"
+      "noLimit": "No monthly limit",
+      "databaseHeading": "Database",
+      "databaseSize": "{used} MB of 1 GB free tier ({share, number, percent})",
+      "byModel": "By model",
+      "model": "Model",
+      "otherProvider": "Other"
     },
     "feedback": {
       "title": "Feedback",

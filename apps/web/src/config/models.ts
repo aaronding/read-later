@@ -2,6 +2,11 @@ import { envString } from "./env";
 
 export type ModelProvider = "anthropic" | "google";
 
+export const PROVIDER_LABELS: Record<ModelProvider, string> = {
+  anthropic: "Anthropic",
+  google: "Google",
+};
+
 // The models the owner wants to compare. Model IDs are exact; never add date
 // suffixes.
 export const SUMMARY_MODELS = [
@@ -37,10 +42,46 @@ export function isSummaryModel(value: unknown): value is SummaryModel {
   return typeof value === "string" && (SUMMARY_MODELS as readonly string[]).includes(value);
 }
 
+/** True when this provider's API key is configured in the environment. */
+export function isProviderConfigured(provider: ModelProvider): boolean {
+  if (provider === "anthropic") return Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+  return Boolean(process.env.GEMINI_API_KEY?.trim());
+}
+
+export function isModelConfigured(model: SummaryModel): boolean {
+  return isProviderConfigured(MODEL_INFO[model].provider);
+}
+
+/** True when at least one AI provider key is set in the environment. */
+export function anyProviderConfigured(): boolean {
+  return isProviderConfigured("anthropic") || isProviderConfigured("google");
+}
+
+/**
+ * Models whose provider has an API key set, or every model when no provider
+ * key is set at all (local tests and fresh installs before keys are added).
+ */
+export function availableModels(): SummaryModel[] {
+  if (!anyProviderConfigured()) return [...SUMMARY_MODELS];
+  return SUMMARY_MODELS.filter(isModelConfigured);
+}
+
+/** The provider behind a model ID, including fallback or historical model names. */
+export function modelProvider(model: string): ModelProvider | "other" {
+  if (isSummaryModel(model)) return MODEL_INFO[model].provider;
+  if (model.startsWith("claude-")) return "anthropic";
+  if (model.startsWith("gemini-")) return "google";
+  return "other";
+}
+
 /** The default for new users, until they pick one in Settings. */
 export function initialDefaultModel(): SummaryModel {
-  const fromEnv = envString("DEFAULT_SUMMARY_MODEL", "claude-sonnet-5-5");
-  return isSummaryModel(fromEnv) ? fromEnv : "claude-sonnet-5-5";
+  const fromEnv = envString("DEFAULT_SUMMARY_MODEL", "");
+  if (isSummaryModel(fromEnv)) return fromEnv;
+  if (anyProviderConfigured() && !isProviderConfigured("anthropic")) {
+    return availableModels()[0] ?? "claude-sonnet-5-5";
+  }
+  return "claude-sonnet-5-5";
 }
 
 export function modelLabel(model: string): string {

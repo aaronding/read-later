@@ -17,7 +17,12 @@
       "unpriced": "{count, plural, one {# réponse} other {# réponses}} sans prix connu",
       "empty": "{period, select, week {Aucune réponse de l’IA ces 12 dernières semaines.} month {Aucune réponse de l’IA ces 12 derniers mois.} other {Aucune réponse de l’IA pour l’instant.}}",
       "ofLimit": "{share, number, percent} de la limite mensuelle",
-      "noLimit": "Pas de limite mensuelle"
+      "noLimit": "Pas de limite mensuelle",
+      "databaseHeading": "Base de données",
+      "databaseSize": "{used} Mo sur 1 Go de l’offre gratuite ({share, number, percent})",
+      "byModel": "Par modèle",
+      "model": "Modèle",
+      "otherProvider": "Autre"
     },
     "feedback": {
       "title": "Commentaires",

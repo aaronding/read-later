@@ -1361,6 +1361,24 @@ details summary {
   font-weight: 600;
   border-bottom: none;
 }
+.usage-subheading {
+  font-size: 0.95rem;
+  margin: 18px 0 6px;
+}
+.comparison-models {
+  border: 0;
+  padding: 8px 0 0 24px;
+  margin: 4px 0 0;
+}
+.comparison-models legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+.comparison-models-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
 
 /* ---------- The site: homepage, About, Privacy, Help, sign-in ---------- */
 

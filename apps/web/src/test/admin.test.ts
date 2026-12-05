@@ -102,15 +102,20 @@ describe("admin checks", () => {
     expect(await queuedModels()).toEqual(["claude-opus-5-5"]);
   });
 
-  it("keeps comparison mode off in Settings for anyone but an admin", async () => {
+  it("keeps comparison mode and model subset off in Settings for anyone but an admin", async () => {
     const { updateSettingsAction } = await import("@/app/actions");
     const { getSettings } = await import("@/lib/settings");
     const settings = form({ defaultModel: "claude-haiku-5-5", comparisonMode: "on" });
+    settings.append("comparisonModels", "claude-haiku-5-5");
+    settings.append("comparisonModels", "gemini-4-neon");
     await updateSettingsAction(settings);
-    expect((await getSettings(db, "user-1")).comparisonMode).toBe(false);
+    expect(await getSettings(db, "user-1")).toMatchObject({ comparisonMode: false, comparisonModels: null });
     asAdmin();
     await updateSettingsAction(settings);
-    expect((await getSettings(db, "user-1")).comparisonMode).toBe(true);
+    expect(await getSettings(db, "user-1")).toMatchObject({
+      comparisonMode: true,
+      comparisonModels: ["claude-haiku-5-5", "gemini-4-neon"],
+    });
   });
 
   it("retries only the summary someone is shown, and every failed one for an admin", async () => {

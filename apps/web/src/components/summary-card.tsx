@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { useFormatter, useTranslations, type createFormatter, type createTranslator } from "next-intl";
 import { resummarizeAction } from "@/app/actions";
-import { MODEL_INFO, SUMMARY_MODELS, modelLabel } from "@/config/models";
+import { MODEL_INFO, SUMMARY_MODELS, availableModels, modelLabel } from "@/config/models";
 import type { Summary } from "@/db/schema";
 import type { Messages } from "@/i18n/messages";
 import { SubmitButton } from "./submit-button";
@@ -71,6 +71,8 @@ export function SummaryCard({
   const t = useTranslations("Summary");
   const tCommon = useTranslations("Common");
   const format = useFormatter();
+  const available = availableModels();
+  const pickerModels = SUMMARY_MODELS.filter((model) => available.includes(model) || model === summary.model);
   return (
     <section className="card summary" aria-labelledby="summary-heading">
       <h2 id="summary-heading">
@@ -104,7 +106,7 @@ export function SummaryCard({
               {t("modelLabel")}
             </label>
             <select id="resummarize-model" name="model" defaultValue={summary.model} style={{ width: "auto", minHeight: 32, padding: "0.2em 0.5em" }}>
-              {SUMMARY_MODELS.map((model) => (
+              {pickerModels.map((model) => (
                 <option key={model} value={model}>
                   {MODEL_INFO[model].shortLabel}
                 </option>
