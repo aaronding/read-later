@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
+import { FinishReason, ThinkingLevel, type GenerateContentParameters, type GenerateContentResponse, type GoogleGenAI } from "@google/genai";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, OPTIONS, POST } from "@/app/api/save/route";
@@ -18,7 +19,7 @@ import { claimJobs } from "@/lib/jobs/queue";
 import { retryArticle } from "@/lib/library";
 import { safeFetch } from "@/lib/net/safe-fetch";
 import { updateSettings } from "@/lib/settings";
-import { setAnthropicClient } from "@/lib/summarize/summarize";
+import { setAnthropicClient, setGeminiClient } from "@/lib/summarize/summarize";
 import { createApiToken, revokeApiToken } from "@/lib/tokens";
 import { SHORTCUT_SCRIPT } from "@/lib/shortcut";
 import { JSDOM } from "jsdom";
@@ -137,6 +138,24 @@ const fakeClient = {
   },
 } as unknown as Anthropic;
 
+const geminiRequests: GenerateContentParameters[] = [];
+
+const fakeGeminiClient = {
+  models: {
+    async generateContentStream(params: GenerateContentParameters) {
+      geminiRequests.push(params);
+      return (async function* () {
+        yield {
+          modelVersion: params.model,
+          text: summaryJson(params.model),
+          candidates: [{ finishReason: FinishReason.STOP }],
+          usageMetadata: { promptTokenCount: 2_000, candidatesTokenCount: 300, thoughtsTokenCount: 100 },
+        } as GenerateContentResponse;
+      })();
+    },
+  },
+} as unknown as GoogleGenAI;
+
 // ---------------------------------------------------------------------------
 
 let db: Db;
@@ -166,10 +185,12 @@ beforeAll(async () => {
   process.env.APP_URL = "https://read.example.com";
   ({ db, close } = await createTestDb());
   setAnthropicClient(fakeClient);
+  setGeminiClient(fakeGeminiClient);
 });
 
 afterAll(async () => {
   setAnthropicClient(undefined);
+  setGeminiClient(undefined);
   await close();
 });
 
@@ -181,6 +202,7 @@ beforeEach(async () => {
   await createTestUser(db);
   ({ token } = await createApiToken(db, "user-1", "Test"));
   requests.length = 0;
+  geminiRequests.length = 0;
   reply = defaultReply;
   vi.mocked(safeFetch).mockReset();
 });
@@ -268,20 +290,20 @@ describe("save -> job -> summary", () => {
     expect(userMessage).toContain("Summarize this article in 3 key points.");
   });
 
-  it("runs all three models in comparison mode, without fallbacks on Haiku", async () => {
+  it("runs all models in comparison mode, without fallbacks on Haiku and with Gemini thinking config", async () => {
     process.env.ADMIN_EMAILS = "owner@example.com";
     let id: string;
     try {
       await updateSettings(db, "user-1", { defaultModel: "claude-sonnet-5-5", comparisonMode: true });
       const response = await POST(saveRequest({ url: ARTICLE_URL, html: fixture("news-article.html") }));
       ({ id } = await response.json());
-      expect((await processJobs({ db })).succeeded).toBe(4);
+      expect((await processJobs({ db })).succeeded).toBe(1 + SUMMARY_MODELS.length);
     } finally {
       delete process.env.ADMIN_EMAILS;
     }
 
     const rows = await summariesFor(id);
-    expect(rows.map((row) => row.model).sort()).toEqual(["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"]);
+    expect(rows.map((row) => row.model).sort()).toEqual([...SUMMARY_MODELS].sort());
     expect(rows.every((row) => row.status === "ready")).toBe(true);
     expect((await articleById(id)).summaryModel).toBe("claude-sonnet-5-5");
 
@@ -290,6 +312,17 @@ describe("save -> job -> summary", () => {
     expect(haiku).not.toHaveProperty("betas");
     const haikuRow = rows.find((row) => row.model === "claude-haiku-5-5")!;
     expect(haikuRow.costUsd).toBeCloseTo((2_000 * 0.1 + 400 * 0.5) / 1e6, 8);
+
+    const neon = geminiRequests.find((params) => params.model === "gemini-4-neon")!;
+    expect(neon.config).toMatchObject({
+      responseMimeType: "application/json",
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+    });
+    expect(String(neon.config?.systemInstruction)).toContain("language the article is written in");
+    const neonRow = rows.find((row) => row.model === "gemini-4-neon")!;
+    expect(neonRow.costUsd).toBeCloseTo((2_000 * 3 + 400 * 15) / 1e6, 8);
+    const hydrogenRow = rows.find((row) => row.model === "gemini-4-hydrogen")!;
+    expect(hydrogenRow.costUsd).toBeCloseTo((2_000 * 1.5 + 400 * 7.5) / 1e6, 8);
   });
 
   it("ignores comparison mode for someone who isn't an admin", async () => {
@@ -315,9 +348,11 @@ describe("save -> job -> summary", () => {
 
         // The full page replaces the teaser.
         requests.length = 0;
+        geminiRequests.length = 0;
         await POST(saveRequest({ url: ARTICLE_URL, html: fixture("news-article.html") }));
         await processJobs({ db });
-        expect(requests.map((params) => params.model).sort()).toEqual(admin ? [...SUMMARY_MODELS].sort() : [shown]);
+        const requestedModels = [...requests.map((params) => params.model), ...geminiRequests.map((params) => params.model)].sort();
+        expect(requestedModels).toEqual(admin ? [...SUMMARY_MODELS].sort() : [shown]);
       } finally {
         delete process.env.ADMIN_EMAILS;
       }

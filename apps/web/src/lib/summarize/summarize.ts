@@ -1,9 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { envInt, envString } from "@/config/env";
 import { MODEL_INFO, estimateCostUsd, type SummaryModel } from "@/config/models";
 import type { StoredMessage } from "@/i18n/stored-message";
-import { errorMessage, type ErrorKey } from "@/lib/error-message";
+import { errorMessage } from "@/lib/error-message";
+import { askGemini, describeGeminiApiError, geminiThinkingLevel, isRetryableGeminiApiError, setGeminiClient } from "./gemini";
 import {
   SUMMARY_JSON_SCHEMA,
   SUMMARY_SYSTEM_PROMPT,
@@ -12,30 +12,39 @@ import {
   prepareArticleText,
   type PromptArticle,
 } from "./prompt";
+import {
+  MAX_ERROR_DETAIL,
+  MAX_TOKENS,
+  SUMMARY_FAILURES,
+  SummaryError,
+  callTimeoutMs,
+  maxInputChars,
+  summaryEffort,
+  type Effort,
+  type FailureMessages,
+  type ModelAnswer,
+  type ModelRequest,
+  type ModelUsage,
+} from "./shared";
 
-export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
-const EFFORTS: readonly Effort[] = ["low", "medium", "high", "xhigh", "max"];
+export {
+  SummaryError,
+  describeGeminiApiError,
+  geminiThinkingLevel,
+  isRetryableGeminiApiError,
+  maxInputChars,
+  setGeminiClient,
+  summaryEffort,
+  type Effort,
+  type FailureMessages,
+  type ModelAnswer,
+  type ModelRequest,
+  type ModelUsage,
+};
 
-/** Summaries are short, simple output; low effort keeps them fast and cheap. */
-export function summaryEffort(): Effort {
-  const value = envString("SUMMARY_EFFORT", "low") as Effort;
-  return EFFORTS.includes(value) ? value : "low";
-}
-
-/** Generous: about 50K tokens of English. Longer articles are marked partial. */
-export function maxInputChars(): number {
-  return envInt("SUMMARY_MAX_INPUT_CHARS", 200_000);
-}
-
-// Room for adaptive thinking as well as the JSON reply.
-const MAX_TOKENS = 16_000;
-
-// The SDK's own timeout stops counting once a streamed response starts, so
-// each call also gets an overall limit. It keeps one attempt inside a
-// 300-second serverless function, after the page download.
-function callTimeoutMs(): number {
-  return envInt("SUMMARY_TIMEOUT_MS", 150_000);
-}
+export type ClaudeRequest = ModelRequest;
+export type ClaudeUsage = ModelUsage;
+export type ClaudeAnswer = ModelAnswer;
 
 let client: Anthropic | undefined;
 
@@ -49,19 +58,6 @@ function getClient(): Anthropic {
 /** Tests swap in a fake client. */
 export function setAnthropicClient(fake: Anthropic | undefined): void {
   client = fake;
-}
-
-/** A summary attempt that failed. `retryable` says whether a later try may work. */
-export class SummaryError extends Error {
-  constructor(
-    /** What went wrong, as a message in the Errors namespace. */
-    readonly storedMessage: StoredMessage,
-    readonly retryable: boolean,
-    readonly stopReason: string | null = null,
-  ) {
-    super(storedMessage.key);
-    this.name = "SummaryError";
-  }
 }
 
 const SummaryOutput = z.object({
@@ -161,33 +157,7 @@ export function isRetryableApiError(error: unknown): boolean {
 
 const TRANSIENT_STREAM_ERRORS = new Set(["overloaded_error", "api_error", "rate_limit_error", "timeout_error"]);
 
-// The reader, the lists and Compare show the error, so it stays short.
-const MAX_ERROR_DETAIL = 300;
-
 // Product names go into the messages as values, so they are never translated.
-
-/** The messages for each way a request can fail, so they can name what was being done. */
-export interface FailureMessages {
-  declined: ErrorKey;
-  declinedCategory: ErrorKey;
-  cutOff: ErrorKey;
-  tooLong: ErrorKey;
-  empty: ErrorKey;
-  badFormat: ErrorKey;
-  apiKeyRejected: ErrorKey;
-  apiKeyRejectedWithDetail: ErrorKey;
-}
-
-const SUMMARY_FAILURES: FailureMessages = {
-  declined: "summary.declined",
-  declinedCategory: "summary.declinedCategory",
-  cutOff: "summary.cutOff",
-  tooLong: "summary.tooLong",
-  empty: "summary.empty",
-  badFormat: "summary.badFormat",
-  apiKeyRejected: "summary.apiKeyRejected",
-  apiKeyRejectedWithDetail: "summary.apiKeyRejectedWithDetail",
-};
 
 /**
  * The error as the reader, the lists and Compare show it. The SDK's own
@@ -217,49 +187,16 @@ export function describeApiError(
     : errorMessage("summary.apiErrorStatus", { status });
 }
 
-export interface ClaudeRequest {
-  model: SummaryModel;
-  system: string;
-  user: string;
-  /** The JSON schema the answer must follow. */
-  schema: Record<string, unknown>;
-  failures: FailureMessages;
-  /**
-   * Called with what each answer used, before it is checked, so a refused or
-   * unusable answer counts too, and with what a stream used before it broke
-   * off (a time-out, an error mid-answer). Not called when the request got no
-   * answer at all.
-   */
-  onAnswer: (usage: ClaudeUsage) => Promise<void>;
-}
-
-/** What one answer from Claude used. */
-export interface ClaudeUsage {
-  servedModel: string;
-  effort: Effort;
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number | null;
-  durationMs: number;
-  stopReason: string | null;
-}
-
-export interface ClaudeAnswer extends ClaudeUsage {
-  /** The answer's JSON, not yet checked beyond the schema. */
-  json: unknown;
-}
-
 /**
- * One request for structured JSON, as summaries and their translations make:
- * streamed, with adaptive thinking, an overall time limit and, where the model
- * has one, the server-side refusal fallback. Failures become SummaryErrors
- * with the request's own messages.
+ * One Claude request for structured JSON: streamed, with adaptive thinking,
+ * an overall time limit and, where the model has one, the server-side refusal
+ * fallback. Failures become SummaryErrors with the request's own messages.
  */
-export async function askClaude({ model, system, user, schema, failures, onAnswer }: ClaudeRequest): Promise<ClaudeAnswer> {
+export async function askClaude({ model, system, user, schema, failures, onAnswer }: ModelRequest): Promise<ModelAnswer> {
   const effort = summaryEffort();
   const started = Date.now();
 
-  const usageOf = (answer: Anthropic.Beta.BetaMessage): ClaudeUsage => ({
+  const usageOf = (answer: Anthropic.Beta.BetaMessage): ModelUsage => ({
     servedModel: answer.model ?? model,
     effort,
     ...usageTotals(answer, model),
@@ -338,18 +275,29 @@ export async function askClaude({ model, system, user, schema, failures, onAnswe
   return { json, ...usage };
 }
 
+/**
+ * One request for structured JSON, routed to the model's provider (Anthropic
+ * or Google). Both summaries and translations go through here.
+ */
+export async function askModel(request: ModelRequest): Promise<ModelAnswer> {
+  if (MODEL_INFO[request.model].provider === "google") {
+    return askGemini(request);
+  }
+  return askClaude(request);
+}
+
 export interface SummarizeInput {
   model: SummaryModel;
   article: PromptArticle;
   existingTags: string[];
-  onAnswer: ClaudeRequest["onAnswer"];
+  onAnswer: ModelRequest["onAnswer"];
 }
 
 export async function summarizeArticle({ model, article, existingTags, onAnswer }: SummarizeInput): Promise<SummaryResult> {
   const prepared = prepareArticleText(article.text, maxInputChars());
   // From the whole article, so one cut for length still gets a long one's points.
   const keyPoints = keyPointCount(article.text);
-  const answer = await askClaude({
+  const answer = await askModel({
     model,
     system: SUMMARY_SYSTEM_PROMPT,
     user: buildUserMessage(article, prepared, existingTags, keyPoints),
