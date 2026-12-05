@@ -214,18 +214,18 @@ describe("shownSummary", () => {
 });
 
 describe("search inside summaries", () => {
-  it("matches Chinese text in a summary", async () => {
+  it("matches Chinese text in a summary's TL;DR and key points", async () => {
     await db.insert(summaries).values({
       userId: "user-1",
       articleId: ids.trams!,
       model: "claude-haiku-5-5",
       status: "ready",
       tldr: "电车计划因成本上升而停滞。",
-      keyPoints: [],
+      keyPoints: ["线路原计划明年春天开工。"],
       completedAt: new Date(),
     });
-    const { items } = await listArticles(db, "user-1", { view: "inbox", query: "成本上升" });
-    expect(items.map((item) => item.id)).toEqual([ids.trams]);
+    expect((await listArticles(db, "user-1", { view: "inbox", query: "成本上升" })).items.map((item) => item.id)).toEqual([ids.trams]);
+    expect((await listArticles(db, "user-1", { view: "inbox", query: "明年春天" })).items.map((item) => item.id)).toEqual([ids.trams]);
   });
 });
 

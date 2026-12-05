@@ -9,7 +9,7 @@ import { OfflineSettings } from "@/components/offline-settings";
 import { SignOutButton } from "@/components/sign-in-button";
 import { SubmitButton } from "@/components/submit-button";
 import { TokenForm } from "@/components/token-form";
-import { MODEL_INFO, SUMMARY_MODELS } from "@/config/models";
+import { MODEL_INFO, SUMMARY_MODELS, availableModels } from "@/config/models";
 import { getDb } from "@/db";
 import { HTML_LANG, LOCALES, LOCALE_NAMES } from "@/i18n/locales";
 import { getAllowance, renewalDate, shareValue } from "@/lib/allowance";
@@ -40,6 +40,13 @@ export default async function SettingsPage() {
     getTranslations("Appearance"),
     getFormatter(),
   ]);
+
+  const available = availableModels();
+  const selectableModels = available.includes(settings.defaultModel)
+    ? available
+    : SUMMARY_MODELS.filter((model) => available.includes(model) || model === settings.defaultModel);
+  const selectedComparison = new Set(settings.comparisonModels ?? available);
+  const comparisonCount = available.filter((model) => selectedComparison.has(model) || model === settings.defaultModel).length;
 
   return (
     <div className="settings">
@@ -92,11 +99,14 @@ export default async function SettingsPage() {
           </div>
         )}
         {/* Keyed by the saved settings, as the language form is. */}
-        <form key={`${settings.defaultModel}:${settings.comparisonMode}`} action={updateSettingsAction}>
+        <form
+          key={`${settings.defaultModel}:${settings.comparisonMode}:${(settings.comparisonModels ?? []).join(",")}`}
+          action={updateSettingsAction}
+        >
           <div className="field">
             <label htmlFor="defaultModel">{t("summaries.defaultModel")}</label>
             <select id="defaultModel" name="defaultModel" defaultValue={settings.defaultModel}>
-              {SUMMARY_MODELS.map((model) => (
+              {selectableModels.map((model) => (
                 <option key={model} value={model}>
                   {MODEL_INFO[model].label}
                 </option>
@@ -109,11 +119,29 @@ export default async function SettingsPage() {
                 <input type="checkbox" name="comparisonMode" defaultChecked={settings.comparisonMode} />
                 <span>
                   {t.rich("summaries.comparisonMode", {
-                    count: SUMMARY_MODELS.length,
+                    count: comparisonCount,
                     strong: (chunks) => <strong>{chunks}</strong>,
                   })}
                 </span>
               </label>
+              {available.length > 1 && (
+                <fieldset className="comparison-models">
+                  <legend className="muted small">{t("summaries.comparisonModelsLabel")}</legend>
+                  <div className="comparison-models-list">
+                    {available.map((model) => (
+                      <label key={model} className="checkbox" style={{ fontWeight: 400 }}>
+                        <input
+                          type="checkbox"
+                          name="comparisonModels"
+                          value={model}
+                          defaultChecked={selectedComparison.has(model)}
+                        />
+                        <span>{MODEL_INFO[model].label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
             </div>
           )}
           <SubmitButton className="button primary" pendingText={tCommon("saving")}>

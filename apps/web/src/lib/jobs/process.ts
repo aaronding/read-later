@@ -26,7 +26,7 @@ export interface ProcessOptions {
   db?: Db;
   /** Stop claiming new jobs after this long. */
   timeBudgetMs?: number;
-  /** Jobs run at the same time (comparison mode runs three summaries). */
+  /** Jobs run at the same time (comparison mode can run up to five summaries). */
   concurrency?: number;
   maxJobs?: number;
   workerId?: string;
@@ -91,7 +91,7 @@ async function runJob(db: Db, job: Job, stats: ProcessStats): Promise<void> {
 export async function processJobs(options: ProcessOptions = {}): Promise<ProcessStats> {
   const db = options.db ?? getDb();
   const deadline = Date.now() + (options.timeBudgetMs ?? envInt("JOBS_TIME_BUDGET_MS", 240_000));
-  const concurrency = Math.max(1, options.concurrency ?? envInt("JOBS_CONCURRENCY", 3));
+  const concurrency = Math.max(1, options.concurrency ?? envInt("JOBS_CONCURRENCY", 5));
   const maxJobs = options.maxJobs ?? 100;
   const workerId = options.workerId ?? `${hostname()}:${process.pid}:${randomUUID().slice(0, 8)}`;
   const stats: ProcessStats = { claimed: 0, succeeded: 0, retrying: 0, failed: 0 };

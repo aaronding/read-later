@@ -106,6 +106,8 @@ export const userSettings = pgTable("user_settings", {
   // Null until chosen in Settings: then DEFAULT_SUMMARY_MODEL applies.
   defaultModel: text("default_model"),
   comparisonMode: boolean("comparison_mode").notNull().default(false),
+  // Which models comparison mode runs; null means all available models.
+  comparisonModels: jsonb("comparison_models").$type<string[]>(),
   // The interface language (en, fr, zh-Hans, zh-Hant), or null to follow the browser.
   locale: text("locale"),
   createdAt: createdAt(),

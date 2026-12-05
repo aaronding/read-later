@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { APP_NAME } from "@/config/app";
-import { isSummaryModel } from "@/config/models";
+import { availableModels, isSummaryModel, type SummaryModel } from "@/config/models";
 import { getDb } from "@/db";
 import { LOCALE_COOKIE, isLocale, type AppLocale } from "@/i18n/locales";
 import { PREFERENCE_COOKIE, THEME_COOKIE, isThemeMode } from "@/lib/visitor-preferences";
@@ -188,9 +188,17 @@ export async function updateSettingsAction(formData: FormData) {
   const user = await requireUser();
   const model = formData.get("defaultModel");
   if (!isSummaryModel(model)) throw new Error("Unknown model.");
+  const admin = isAdmin(user);
+  const picked = admin
+    ? [...new Set(formData.getAll("comparisonModels").filter(isSummaryModel))]
+    : [];
+  const available = availableModels();
+  const comparisonModels: SummaryModel[] | null =
+    admin && picked.length > 0 && picked.length < available.length ? picked : null;
   await updateSettings(getDb(), user.id, {
     defaultModel: model,
-    comparisonMode: isAdmin(user) && formData.get("comparisonMode") === "on",
+    comparisonMode: admin && formData.get("comparisonMode") === "on",
+    ...(admin ? { comparisonModels } : {}),
   });
   refresh();
 }

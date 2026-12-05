@@ -1,7 +1,7 @@
 import { and, count, desc, eq, gte, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { aiUsage, users, type AiUsageKind } from "@/db/schema";
-import { HIGHEST_PRICE } from "@/config/models";
+import { HIGHEST_PRICE, modelProvider, type ModelProvider } from "@/config/models";
 import type { ModelUsage } from "@/lib/summarize/summarize";
 
 // What each answer from Claude used, whoever asked for it. The rows of
@@ -152,4 +152,61 @@ export async function usageReport(db: Db, period: UsagePeriod, now = new Date())
     .where(shown ? gte(aiUsage.createdAt, periodStart(period, now, shown - 1)) : undefined)
     .groupBy(start, aiUsage.userId, users.email, users.name)
     .orderBy(desc(start), desc(cost), users.email);
+}
+
+export interface ModelUsageReportRow {
+  /** The period's first moment: a Monday for weeks, in UTC. */
+  start: Date;
+  model: string;
+  provider: ModelProvider | "other";
+  summaries: number;
+  translations: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  unpricedAnswers: number;
+  durationMs: number;
+}
+
+/**
+ * AI usage grouped by period and requested model, newest period first and
+ * costliest model first within each period. Lets admins track Anthropic vs
+ * Google spend separately.
+ */
+export async function modelUsageReport(db: Db, period: UsagePeriod, now = new Date()): Promise<ModelUsageReportRow[]> {
+  if (!isUsagePeriod(period)) throw new Error(`Unknown period: ${String(period)}`);
+  const unit = sql.raw(`'${period}'`);
+  const start = sql<Date>`date_trunc(${unit}, ${aiUsage.createdAt}, 'UTC')`;
+  const cost = sql<number>`coalesce(sum(${aiUsage.costUsd}), 0)`.mapWith(Number);
+  const shown = PERIODS_SHOWN[period];
+  const rows = await db
+    .select({
+      start: start.mapWith((value: Date | string) => new Date(value)),
+      model: aiUsage.model,
+      summaries: sql<number>`count(*) filter (where ${aiUsage.kind} = 'summary')`.mapWith(Number),
+      translations: sql<number>`count(*) filter (where ${aiUsage.kind} = 'translation')`.mapWith(Number),
+      inputTokens: sql<number>`sum(${aiUsage.inputTokens})`.mapWith(Number),
+      outputTokens: sql<number>`sum(${aiUsage.outputTokens})`.mapWith(Number),
+      costUsd: cost,
+      unpricedAnswers: sql<number>`count(*) filter (where ${aiUsage.costUsd} is null)`.mapWith(Number),
+      durationMs: sql<number>`sum(${aiUsage.durationMs})`.mapWith(Number),
+    })
+    .from(aiUsage)
+    .where(shown ? gte(aiUsage.createdAt, periodStart(period, now, shown - 1)) : undefined)
+    .groupBy(start, aiUsage.model)
+    .orderBy(desc(start), desc(cost), aiUsage.model);
+  return rows.map((row) => ({ ...row, provider: modelProvider(row.model) }));
+}
+
+/** Current Postgres database size in bytes, or null if the driver cannot report it. */
+export async function databaseSizeBytes(db: Db): Promise<number | null> {
+  try {
+    const result = await db.execute(sql`select pg_database_size(current_database())::bigint as bytes`);
+    const rows = Array.isArray(result) ? result : (result as { rows?: Array<{ bytes?: string | number }> }).rows;
+    const raw = rows?.[0]?.bytes;
+    const bytes = raw !== undefined ? Number(raw) : Number.NaN;
+    return Number.isFinite(bytes) && bytes >= 0 ? bytes : null;
+  } catch {
+    return null;
+  }
 }

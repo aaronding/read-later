@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -24,9 +25,11 @@ import { listTranslations, translationRunsLeft } from "@/lib/translations";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
+const loadArticle = cache((userId: string, id: string) => getArticle(getDb(), userId, id));
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const user = await requireUser();
-  const [found, t] = await Promise.all([getArticle(getDb(), user.id, (await params).id), getTranslations("Reader")]);
+  const [found, t] = await Promise.all([loadArticle(user.id, (await params).id), getTranslations("Reader")]);
   return { title: found?.article.title ?? t("titleFallback") };
 }
 
@@ -36,7 +39,7 @@ export default async function ReaderPage({ params, searchParams }: Props) {
   const user = await requireUser(`/articles/${id}`);
   const admin = isAdmin(user);
   const db = getDb();
-  const [found, folders] = await Promise.all([getArticle(db, user.id, id), listFolders(db, user.id)]);
+  const [found, folders] = await Promise.all([loadArticle(user.id, id), listFolders(db, user.id)]);
   if (!found) notFound();
   const { article } = found;
   const back = readerBack(from, Boolean(article.archivedAt));

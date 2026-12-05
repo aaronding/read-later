@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/db";
 import { aiUsage } from "@/db/schema";
-import { periodStart, usageReport } from "@/lib/usage";
+import { databaseSizeBytes, modelUsageReport, periodStart, usageReport } from "@/lib/usage";
 import { createTestDb, createTestUser } from "./db";
 
 let db: Db;
@@ -12,12 +12,18 @@ let close: () => Promise<void>;
 // A Thursday.
 const now = new Date("2026-10-22T12:00:00Z");
 
-const answer = (userId: string, kind: "summary" | "translation", at: string, costUsd: number | null) => ({
+const answer = (
+  userId: string,
+  kind: "summary" | "translation",
+  at: string,
+  costUsd: number | null,
+  model = "claude-haiku-5-5",
+) => ({
   userId,
   articleId: null,
   summaryId: null,
   kind,
-  model: "claude-haiku-5-5",
+  model,
   inputTokens: 1000,
   outputTokens: 200,
   costUsd,
@@ -33,8 +39,8 @@ beforeAll(async () => {
   await createTestUser(db, "other@example.com", "user-2");
   await db.insert(aiUsage).values([
     // Monday of this week, just after midnight UTC (still Sunday in Los Angeles), and later the same week.
-    answer("user-1", "summary", "2026-10-19T00:30:00Z", 0.01),
-    answer("user-1", "translation", "2026-10-21T10:00:00Z", 0.002),
+    answer("user-1", "summary", "2026-10-19T00:30:00Z", 0.01, "claude-haiku-5-5"),
+    answer("user-1", "translation", "2026-10-21T10:00:00Z", 0.002, "gemini-4-neon"),
     // The Sunday before, just before midnight UTC: last week, but this month. Its price isn't known.
     answer("user-2", "summary", "2026-10-18T23:30:00Z", null),
     answer("user-1", "summary", "2026-09-30T12:00:00Z", 0.05),
@@ -95,6 +101,18 @@ describe("the AI usage report", () => {
 
   it("refuses any other period", async () => {
     await expect(usageReport(db, "day" as never, now)).rejects.toThrow(/Unknown period/);
+  });
+
+  it("groups usage by model and provider for each period, and reports database size", async () => {
+    const models = await modelUsageReport(db, "week", now);
+    const thisWeek = models.filter((row) => row.start.toISOString() === "2026-10-19T00:00:00.000Z");
+    expect(thisWeek).toMatchObject([
+      { model: "claude-haiku-5-5", provider: "anthropic", summaries: 1, translations: 0, costUsd: 0.01 },
+      { model: "gemini-4-neon", provider: "google", summaries: 0, translations: 1, costUsd: 0.002 },
+    ]);
+    const bytes = await databaseSizeBytes(db);
+    expect(bytes).not.toBeNull();
+    expect(bytes!).toBeGreaterThan(0);
   });
 });
 

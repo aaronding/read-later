@@ -1,15 +1,30 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { userAppearance, userSettings } from "@/db/schema";
-import { SUMMARY_MODELS, initialDefaultModel, isSummaryModel, type SummaryModel } from "@/config/models";
+import { availableModels, initialDefaultModel, isSummaryModel, type SummaryModel } from "@/config/models";
 import { toAppearance, type Appearance } from "./appearance";
 import { isLocale, type AppLocale } from "@/i18n/locales";
 
 export interface Settings {
   defaultModel: SummaryModel;
   comparisonMode: boolean;
+  /** Models run in comparison mode; null means all available models. */
+  comparisonModels: SummaryModel[] | null;
   /** The interface language, or null to follow the browser. */
   locale: AppLocale | null;
+}
+
+function normalizeComparisonModels(raw: unknown): SummaryModel[] | null {
+  if (!Array.isArray(raw)) return null;
+  const seen = new Set<SummaryModel>();
+  const valid: SummaryModel[] = [];
+  for (const item of raw) {
+    if (isSummaryModel(item) && !seen.has(item)) {
+      seen.add(item);
+      valid.push(item);
+    }
+  }
+  return valid.length > 0 ? valid : null;
 }
 
 export async function getSettings(db: Db, userId: string): Promise<Settings> {
@@ -17,6 +32,7 @@ export async function getSettings(db: Db, userId: string): Promise<Settings> {
   return {
     defaultModel: row && isSummaryModel(row.defaultModel) ? row.defaultModel : initialDefaultModel(),
     comparisonMode: row?.comparisonMode ?? false,
+    comparisonModels: normalizeComparisonModels(row?.comparisonModels),
     locale: isLocale(row?.locale) ? row.locale : null,
   };
 }
@@ -44,10 +60,12 @@ export async function saveAppearance(db: Db, userId: string, appearance: Appeara
 }
 
 /**
- * The models to run on a new save: the default first, then the others in
- * comparison mode, which only an admin can use.
+ * The models to run on a new save: the default first, then the others chosen
+ * for comparison mode (or all available models when none are singled out),
+ * which only an admin can use.
  */
 export function modelsForNewSave(settings: Settings, admin: boolean): SummaryModel[] {
   if (!admin || !settings.comparisonMode) return [settings.defaultModel];
-  return [settings.defaultModel, ...SUMMARY_MODELS.filter((model) => model !== settings.defaultModel)];
+  const pool = settings.comparisonModels?.length ? settings.comparisonModels : availableModels();
+  return [settings.defaultModel, ...pool.filter((model) => model !== settings.defaultModel)];
 }

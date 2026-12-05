@@ -2,10 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { formatCost, formatDuration } from "@/components/summary-card";
+import { PROVIDER_LABELS, modelLabel, type ModelProvider } from "@/config/models";
 import { getDb } from "@/db";
 import { monthlyLimitUsd } from "@/lib/allowance";
 import { getCurrentUser, isAdmin, requireAdmin } from "@/lib/auth";
-import { USAGE_PERIODS, isUsagePeriod, usageReport, type UsagePeriod, type UsageReportRow } from "@/lib/usage";
+import {
+  USAGE_PERIODS,
+  databaseSizeBytes,
+  isUsagePeriod,
+  modelUsageReport,
+  usageReport,
+  type ModelUsageReportRow,
+  type UsagePeriod,
+  type UsageReportRow,
+} from "@/lib/usage";
 
 export async function generateMetadata(): Promise<Metadata> {
   // The title too would tell anyone else the page exists.
@@ -18,6 +28,10 @@ export async function generateMetadata(): Promise<Metadata> {
 type Formatter = Awaited<ReturnType<typeof getFormatter>>;
 type SummaryTranslator = Awaited<ReturnType<typeof getTranslations<"Summary">>>;
 
+const MB = 1024 * 1024;
+/** Neon's free tier holds 1 GB; warn from 80% on. */
+const DB_FREE_TIER_BYTES = 1024 * MB;
+
 /** A total time: seconds as on a summary, then minutes, then hours. */
 function formatTotalTime(ms: number, t: SummaryTranslator, format: Formatter): string {
   if (ms < 60_000) return formatDuration(ms, t, format);
@@ -25,13 +39,20 @@ function formatTotalTime(ms: number, t: SummaryTranslator, format: Formatter): s
   return format.number(ms / 3_600_000, { style: "unit", unit: "hour", maximumFractionDigits: 1 });
 }
 
+function providerName(provider: ModelProvider | "other", otherLabel: string): string {
+  return provider === "other" ? otherLabel : PROVIDER_LABELS[provider];
+}
+
 /** Each user's AI usage by week, month or year, for admins only. */
 export default async function UsagePage({ searchParams }: { searchParams: Promise<{ period?: string }> }) {
   await requireAdmin("/admin/usage");
   const { period: asked } = await searchParams;
   const period: UsagePeriod = isUsagePeriod(asked) ? asked : "month";
-  const [rows, t, tSummary, format, locale] = await Promise.all([
-    usageReport(getDb(), period),
+  const db = getDb();
+  const [rows, modelRows, dbBytes, t, tSummary, format, locale] = await Promise.all([
+    usageReport(db, period),
+    modelUsageReport(db, period),
+    databaseSizeBytes(db),
     getTranslations("Admin"),
     getTranslations("Summary"),
     getFormatter(),
@@ -42,6 +63,11 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
   for (const row of rows) {
     const key = row.start.toISOString();
     periods.set(key, [...(periods.get(key) ?? []), row]);
+  }
+  const modelsByPeriod = new Map<string, ModelUsageReportRow[]>();
+  for (const row of modelRows) {
+    const key = row.start.toISOString();
+    modelsByPeriod.set(key, [...(modelsByPeriod.get(key) ?? []), row]);
   }
   const label = (start: Date) => {
     if (period === "week") return t("usage.weekOf", { date: format.dateTime(start, { dateStyle: "medium", timeZone: "UTC" }) });
@@ -69,12 +95,28 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
     return t("usage.ofLimit", { share: limit === 0 ? 1 : Math.floor((row.chargedUsd / limit) * 100) / 100 });
   };
 
+  const dbShare = dbBytes !== null ? dbBytes / DB_FREE_TIER_BYTES : null;
+
   return (
     <div className="usage">
       <div className="page-title">
         <h1>{t("usage.title")}</h1>
       </div>
       <p className="muted">{t("usage.intro")}</p>
+      {dbBytes !== null && dbShare !== null && (
+        <section className="card" aria-labelledby="db-size-heading">
+          <h2 id="db-size-heading">{t("usage.databaseHeading")}</h2>
+          <div className="allowance">
+            <p>
+              {t("usage.databaseSize", {
+                used: format.number(dbBytes / MB, { maximumFractionDigits: 1 }),
+                share: dbShare,
+              })}
+            </p>
+            <progress max={100} value={Math.min(100, dbShare * 100)} />
+          </div>
+        </section>
+      )}
       <nav className="usage-periods" aria-label={t("usage.periodsLabel")}>
         {USAGE_PERIODS.map((option) => (
           <Link key={option} href={`/admin/usage?period=${option}`} aria-current={option === period ? "page" : undefined}>
@@ -97,6 +139,16 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
           }),
           { summaries: 0, translations: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, unpricedAnswers: 0, durationMs: 0 },
         );
+        const models = modelsByPeriod.get(key) ?? [];
+        const providerTotals = new Map<ModelProvider | "other", { costUsd: number; answers: number; unpricedAnswers: number }>();
+        for (const row of models) {
+          const prev = providerTotals.get(row.provider) ?? { costUsd: 0, answers: 0, unpricedAnswers: 0 };
+          providerTotals.set(row.provider, {
+            costUsd: prev.costUsd + row.costUsd,
+            answers: prev.answers + row.summaries + row.translations,
+            unpricedAnswers: prev.unpricedAnswers + row.unpricedAnswers,
+          });
+        }
         const headingId = `usage-${key}`;
         return (
           <section key={key} className="card" aria-labelledby={headingId}>
@@ -151,6 +203,56 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
                 )}
               </table>
             </div>
+            {models.length > 0 && (
+              <>
+                <h3 className="usage-subheading">{t("usage.byModel")}</h3>
+                {providerTotals.size > 1 && (
+                  <p className="muted small">
+                    {[...providerTotals].map(([provider, summary], index) => (
+                      <span key={provider}>
+                        {index > 0 ? " · " : ""}
+                        {providerName(provider, t("usage.otherProvider"))}:{" "}
+                        {formatCost(summary.unpricedAnswers === summary.answers ? null : summary.costUsd, tSummary, format)}
+                      </span>
+                    ))}
+                  </p>
+                )}
+                <div className="usage-table">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">{t("usage.model")}</th>
+                        <th scope="col">{t("usage.answers")}</th>
+                        <th scope="col">{t("usage.tokens")}</th>
+                        <th scope="col">{t("usage.cost")}</th>
+                        <th scope="col">{t("usage.time")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {models.map((row) => (
+                        <tr key={row.model}>
+                          <th scope="row">
+                            {modelLabel(row.model)}
+                            <div className="muted small">{providerName(row.provider, t("usage.otherProvider"))}</div>
+                          </th>
+                          <td>
+                            {format.number(row.summaries + row.translations)}
+                            <div className="muted small">
+                              {t("usage.answersDetail", { summaries: row.summaries, translations: row.translations })}
+                            </div>
+                          </td>
+                          <td>
+                            {format.number(row.inputTokens)} / {format.number(row.outputTokens)}
+                          </td>
+                          <td>{cost(row)}</td>
+                          <td>{formatTotalTime(row.durationMs, tSummary, format)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </section>
         );
       })}

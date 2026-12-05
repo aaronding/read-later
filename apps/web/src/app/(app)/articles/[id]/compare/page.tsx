@@ -8,7 +8,7 @@ import { isBusy } from "@/components/article-status";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { SubmitButton } from "@/components/submit-button";
 import { SummaryBody, formatCost, formatDuration } from "@/components/summary-card";
-import { MODEL_INFO, SUMMARY_MODELS, type SummaryModel } from "@/config/models";
+import { MODEL_INFO, SUMMARY_MODELS, availableModels, type SummaryModel } from "@/config/models";
 import { getDb } from "@/db";
 import type { Summary } from "@/db/schema";
 import { storedMessageText } from "@/i18n/stored-message";
@@ -131,6 +131,8 @@ export default async function ComparePage({ params }: { params: Promise<{ id: st
   const busy = summaries.some((row) => isBusy("ready", row.status));
   const ready = summaries.filter((row) => row.status === "ready");
   const totalCost = ready.reduce((sum, row) => sum + (row.costUsd ?? 0), 0);
+  const available = new Set(availableModels());
+  const shownModels = SUMMARY_MODELS.filter((model) => available.has(model) || byModel.has(model));
   const [t, tSummary, format] = await Promise.all([getTranslations("Compare"), getTranslations("Summary"), getFormatter()]);
 
   return (
@@ -150,7 +152,7 @@ export default async function ComparePage({ params }: { params: Promise<{ id: st
         <p className="notice">{t("noText")}</p>
       ) : (
         <div className="compare-grid">
-          {SUMMARY_MODELS.map((model) => (
+          {shownModels.map((model) => (
             <ModelColumn
               key={model}
               articleId={article.id}
@@ -161,7 +163,7 @@ export default async function ComparePage({ params }: { params: Promise<{ id: st
           ))}
         </div>
       )}
-      <p className="muted small" style={{ marginTop: 16 }}>{t("footnote", { count: SUMMARY_MODELS.length })}</p>
+      <p className="muted small" style={{ marginTop: 16 }}>{t("footnote", { count: shownModels.length })}</p>
     </>
   );
 }
