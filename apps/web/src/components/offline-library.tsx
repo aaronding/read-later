@@ -3,13 +3,26 @@
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import type { KeptArticle } from "@/lib/offline/copy";
+import type { KeptArticle, OfflineAction, OfflineActionKind } from "@/lib/offline/copy";
 import { withoutMedia } from "@/lib/offline/render";
-import { canKeep, getOwner, listKept, removeKept, subscribe, type KeptOwner } from "@/lib/offline/store";
-import { BackIcon } from "./icons";
+import {
+  canKeep,
+  getOwner,
+  listKept,
+  listOfflineActions,
+  queueOfflineAction,
+  removeKept,
+  subscribe,
+  type KeptOwner,
+} from "@/lib/offline/store";
+import { syncKept } from "@/lib/offline/sync";
+import { ArchiveIcon, BackIcon, InboxIcon, StarIcon, TrashIcon } from "./icons";
 import { LocalDate } from "./local-date";
 
-type Kept = { status: "loading" } | { status: "unsupported" } | { status: "ready"; articles: KeptArticle[]; owner?: KeptOwner };
+type Kept =
+  | { status: "loading" }
+  | { status: "unsupported" }
+  | { status: "ready"; articles: KeptArticle[]; actions: OfflineAction[]; owner?: KeptOwner };
 
 function watchConnection(listener: () => void) {
   window.addEventListener("online", listener);
@@ -31,10 +44,10 @@ function openArticle(event: React.MouseEvent<HTMLAnchorElement>, href: string) {
 const strong = (chunks: React.ReactNode) => <strong>{chunks}</strong>;
 
 /**
- * The offline page's content (decision 152): the articles kept on this
+ * The offline page's content (decisions 152, 162): the articles kept on this
  * device, read from IndexedDB, and one of them in a reader when the address
- * names it. It works the same online, but the service worker leads here only
- * when a page can't load.
+ * names it. Archive, Favorite and Delete work offline and sync automatically
+ * once the connection returns.
  */
 export function OfflineLibrary() {
   const t = useTranslations("Offline");
@@ -53,18 +66,32 @@ export function OfflineLibrary() {
       return;
     }
     const load = () => {
-      Promise.all([listKept(), getOwner()])
-        .then(([articles, owner]) => setKept({ status: "ready", articles, owner }))
+      Promise.all([listKept(), listOfflineActions(), getOwner()])
+        .then(([articles, actions, owner]) => setKept({ status: "ready", articles, actions, owner }))
         .catch(() => setKept({ status: "unsupported" }));
     };
     load();
     return subscribe(load);
   }, []);
 
+  const pendingCount = kept.status === "ready" ? kept.actions.length : 0;
+
+  useEffect(() => {
+    if (!online || pendingCount === 0) return;
+    syncKept().catch(() => undefined);
+  }, [online, pendingCount]);
+
   const notice = (
-    <p className={`notice small${online ? " success" : ""}`} role="status">
-      {online ? t.rich("online", { link: (chunks) => <a href="/inbox">{chunks}</a> }) : t("offline")}
-    </p>
+    <>
+      <p className={`notice small${online ? " success" : ""}`} role="status">
+        {online ? t.rich("online", { link: (chunks) => <a href="/inbox">{chunks}</a> }) : t("offline")}
+      </p>
+      {pendingCount > 0 && (
+        <p className="notice small" role="status">
+          {t("pendingSync", { count: pendingCount })}
+        </p>
+      )}
+    </>
   );
 
   if (kept.status !== "ready") {
@@ -86,7 +113,7 @@ export function OfflineLibrary() {
             <BackIcon />
             {t("back")}
           </a>
-          {article ? <OfflineReader article={article} /> : <p className="empty">{t("notKept")}</p>}
+          {article ? <OfflineReader article={article} online={online} /> : <p className="empty">{t("notKept")}</p>}
         </div>
       </div>
     );
@@ -116,6 +143,8 @@ export function OfflineLibrary() {
                   <span>{article.siteName || new URL(article.url).hostname}</span>
                   {article.readingMinutes ? <span>{tCommon("minRead", { minutes: article.readingMinutes })}</span> : null}
                   <span>{t.rich("keptOn", { date: () => <LocalDate value={article.keptAt} /> })}</span>
+                  {article.archived && <span className="badge">{tCommon("archive")}</span>}
+                  {article.favorite && <span className="badge">{t("favorite")}</span>}
                   {article.previewOnly && <span className="badge warn">{tCommon("previewOnly")}</span>}
                 </div>
                 {article.summary?.tldr && (
@@ -132,8 +161,51 @@ export function OfflineLibrary() {
   );
 }
 
+function OfflineReaderActions({ article, online }: { article: KeptArticle; online: boolean }) {
+  const t = useTranslations("Offline");
+  const tCommon = useTranslations("Common");
+
+  async function act(kind: OfflineActionKind) {
+    await queueOfflineAction(article.id, kind);
+    if (online) syncKept().catch(() => undefined);
+    if (kind === "delete") {
+      window.history.pushState(null, "", "/offline");
+    }
+  }
+
+  return (
+    <div className="reader-actions" role="group" aria-label={t("actionsLabel")}>
+      <button type="button" className="button" onClick={() => act(article.archived ? "unarchive" : "archive")}>
+        {article.archived ? <InboxIcon /> : <ArchiveIcon />}
+        <span className="action-label">{article.archived ? tCommon("moveToInbox") : tCommon("archiveAction")}</span>
+      </button>
+      <button
+        type="button"
+        className="button"
+        aria-pressed={Boolean(article.favorite)}
+        onClick={() => act(article.favorite ? "unfavorite" : "favorite")}
+      >
+        <StarIcon filled={Boolean(article.favorite)} />
+        <span className="action-label">{t("favorite")}</span>
+      </button>
+      <button
+        type="button"
+        className="button danger reader-delete"
+        onClick={() => {
+          if (window.confirm(t("deleteConfirm"))) {
+            act("delete").catch(() => undefined);
+          }
+        }}
+      >
+        <TrashIcon />
+        <span className="action-label">{tCommon("delete")}</span>
+      </button>
+    </div>
+  );
+}
+
 /** A kept article, as the reader shows it, without pictures or anything that needs a connection. */
-function OfflineReader({ article }: { article: KeptArticle }) {
+function OfflineReader({ article, online }: { article: KeptArticle; online: boolean }) {
   const t = useTranslations("Offline");
   const tCommon = useTranslations("Common");
   const html = useMemo(() => (article.contentHtml ? withoutMedia(article.contentHtml) : null), [article.contentHtml]);
@@ -168,6 +240,7 @@ function OfflineReader({ article }: { article: KeptArticle }) {
           </button>
         </div>
         <h1 lang={article.lang ?? undefined}>{article.title || article.url}</h1>
+        <OfflineReaderActions article={article} online={online} />
       </header>
 
       {summary?.tldr && (
@@ -210,6 +283,7 @@ function OfflineReader({ article }: { article: KeptArticle }) {
             {t("openOriginal")}
           </a>
         </div>
+        <OfflineReaderActions article={article} online={online} />
       </footer>
     </article>
   );

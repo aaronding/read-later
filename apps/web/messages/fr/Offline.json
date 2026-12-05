@@ -1,8 +1,12 @@
 {
   "Offline": {
     "pageTitle": "Gardés sur cet appareil",
-    "offline": "Vous êtes hors ligne. Les articles gardés sur cet appareil restent lisibles ; Archiver, Favori et Supprimer attendent une connexion.",
+    "offline": "Vous êtes hors ligne. Les articles gardés restent lisibles, et Archiver, Favori et Supprimer se synchroniseront dès le retour de la connexion.",
     "online": "Vous êtes en ligne. <link>Ouvrir la boîte de réception</link>",
+    "pendingSync": "{count, plural, one {Une modification hors ligne en attente de synchronisation.} other {# modifications hors ligne en attente de synchronisation.}}",
+    "actionsLabel": "Actions sur l’article",
+    "favorite": "Favori",
+    "deleteConfirm": "Supprimer définitivement cet article ? Il sera supprimé sur le serveur dès le retour de la connexion.",
     "keptFor": "Compte : {email}",
     "empty": "Aucun article n’est gardé sur cet appareil. En ligne, ouvrez un article et choisissez <strong>Garder hors ligne</strong>.",
     "notKept": "Cet article n’est pas gardé sur cet appareil : il faut une connexion pour l’ouvrir.",
@@ -25,6 +29,11 @@
       "open": "Voir les articles gardés",
       "removeAll": "Tout retirer",
       "removeAllConfirm": "Retirer tous les articles gardés sur cet appareil ?",
+      "autoKeepLabel": "Garder automatiquement les derniers articles non lus de la boîte de réception",
+      "autoKeepOff": "Désactivé (seulement ceux que je choisis)",
+      "autoKeepCount": "Les {count, number} derniers articles non lus",
+      "autoKeepHelp": "S’applique uniquement à ce navigateur. Les articles gardés à la main restent même après lecture.",
+      "syncing": "Synchronisation des articles gardés…",
       "safari": "Sur {iphone} et {ipad}, {safari} les supprime après 7 jours sans visite, sauf si {app} est sur l’écran d’accueil : Partager → Sur l’écran d’accueil."
     }
   }

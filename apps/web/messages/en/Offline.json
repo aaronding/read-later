@@ -1,8 +1,12 @@
 {
   "Offline": {
     "pageTitle": "Kept on this device",
-    "offline": "You’re offline. The articles kept on this device can still be read; Archive, Favorite and Delete wait for a connection.",
+    "offline": "You’re offline. Kept articles can still be read, and Archive, Favorite and Delete will sync once you’re back online.",
     "online": "You’re online. <link>Open the Inbox</link>",
+    "pendingSync": "{count, plural, one {One offline change waiting to sync.} other {# offline changes waiting to sync.}}",
+    "actionsLabel": "Article actions",
+    "favorite": "Favorite",
+    "deleteConfirm": "Delete this article permanently? It will be deleted on the server once you’re online.",
     "keptFor": "Account: {email}",
     "empty": "No articles are kept on this device. While online, open an article and choose <strong>Keep offline</strong>.",
     "notKept": "This article isn’t kept on this device, so it needs a connection.",
@@ -25,6 +29,11 @@
       "open": "See kept articles",
       "removeAll": "Remove all",
       "removeAllConfirm": "Remove every article kept on this device?",
+      "autoKeepLabel": "Automatically keep newest unread Inbox articles",
+      "autoKeepOff": "Off (only articles I choose)",
+      "autoKeepCount": "Latest {count, number} unread articles",
+      "autoKeepHelp": "Applies to this browser only. Articles you pin with Keep offline stay even after they are read.",
+      "syncing": "Syncing kept articles…",
       "safari": "On {iphone} and {ipad}, {safari} deletes them after 7 days without a visit, unless {app} is on the Home Screen: Share → Add to Home Screen."
     }
   }

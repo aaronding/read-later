@@ -3,8 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/db";
 import { articles, summaries } from "@/db/schema";
 import { createTestDb, createTestUser } from "@/test/db";
-import { parseHaveVersions } from "./copy";
-import { loadOfflineCopies } from "./server";
+import { parseHaveVersions, parseOfflineRequest } from "./copy";
+import { applyOfflineActions, loadOfflineCopies } from "./server";
 
 let db: Db;
 let close: () => Promise<void>;
@@ -102,5 +102,64 @@ describe("parseHaveVersions", () => {
       Array.from({ length: 1001 }, (_, index) => [`00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, null]),
     );
     expect(parseHaveVersions({ have: many })).toBeNull();
+  });
+});
+
+describe("applyOfflineActions and auto-keep", () => {
+  it("replays archive, favorite and delete scoped to the user", async () => {
+    const extra = await addArticle("user-1", "queued");
+    const applied = await applyOfflineActions(db, "user-1", [
+      { id: "a1", articleId: extra, action: "archive", queuedAt: "2026-10-02T00:00:00.000Z" },
+      { id: "a2", articleId: extra, action: "favorite", queuedAt: "2026-10-02T00:01:00.000Z" },
+      // Attempting to delete another user's article does nothing.
+      { id: "a3", articleId: theirs, action: "delete", queuedAt: "2026-10-02T00:02:00.000Z" },
+    ]);
+    expect(applied).toEqual(["a1", "a2", "a3"]);
+    const [row] = await db.select().from(articles).where(eq(articles.id, extra));
+    expect(row?.archivedAt).not.toBeNull();
+    expect(row?.favorite).toBe(true);
+    expect((await db.select().from(articles).where(eq(articles.id, theirs)))).toHaveLength(1);
+
+    await applyOfflineActions(db, "user-1", [
+      { id: "a4", articleId: extra, action: "unarchive", queuedAt: "2026-10-02T00:03:00.000Z" },
+      { id: "a5", articleId: extra, action: "unfavorite", queuedAt: "2026-10-02T00:04:00.000Z" },
+    ]);
+    const [unarchived] = await db.select().from(articles).where(eq(articles.id, extra));
+    expect(unarchived?.archivedAt).toBeNull();
+    expect(unarchived?.favorite).toBe(false);
+
+    await applyOfflineActions(db, "user-1", [
+      { id: "a6", articleId: extra, action: "delete", queuedAt: "2026-10-02T00:05:00.000Z" },
+    ]);
+    expect(await db.select().from(articles).where(eq(articles.id, extra))).toEqual([]);
+  });
+
+  it("loads newest unread ready Inbox articles when autoKeepLimit is set", async () => {
+    const readOne = await addArticle("user-1", "read-one");
+    await db.update(articles).set({ readAt: new Date() }).where(eq(articles.id, readOne));
+    const archivedOne = await addArticle("user-1", "archived-one");
+    await db.update(articles).set({ archivedAt: new Date() }).where(eq(articles.id, archivedOne));
+
+    const result = await loadOfflineCopies(db, "user-1", {}, { autoKeepLimit: 10 });
+    expect(result.autoKeepIds).toEqual([mine]);
+    expect(result.copies.map((c) => c.id)).toEqual([mine]);
+    expect(result.copies[0]).toMatchObject({ favorite: false, archived: false });
+  });
+
+  it("validates offline sync requests with actions and autoKeepLimit", () => {
+    expect(
+      parseOfflineRequest({
+        have: { [mine]: "1:" },
+        actions: [{ id: "act-1", articleId: mine, action: "archive", queuedAt: "2026-10-02T00:00:00.000Z" }],
+        autoKeepLimit: 25,
+      }),
+    ).toEqual({
+      have: { [mine]: "1:" },
+      actions: [{ id: "act-1", articleId: mine, action: "archive", queuedAt: "2026-10-02T00:00:00.000Z" }],
+      autoKeepLimit: 25,
+    });
+    expect(parseOfflineRequest({ have: {}, autoKeepLimit: 15 })).toBeNull();
+    expect(parseOfflineRequest({ have: {}, actions: [{ id: "a", articleId: "bad", action: "archive", queuedAt: "" }] })).toBeNull();
+    expect(parseOfflineRequest({ have: {}, actions: [{ id: "a", articleId: mine, action: "bogus", queuedAt: "" }] })).toBeNull();
   });
 });

@@ -1,15 +1,19 @@
-import type { KeptArticle, OfflineCopy } from "./copy";
+import type { AutoKeepLimit, KeptArticle, OfflineAction, OfflineActionKind, OfflineCopy } from "./copy";
+import { isAutoKeepLimit } from "./copy";
 
 // The articles kept on this device, in the browser's IndexedDB (decision 153).
-// One database for the site: the kept articles, and the account they belong
-// to (decision 154). Every change is announced to this tab's listeners and,
-// through a BroadcastChannel, to the site's other tabs.
+// One database for the site: the kept articles, pending offline actions, and
+// the account + auto-keep preference they belong to (decisions 154, 162).
+// Every change is announced to this tab's listeners and, through a
+// BroadcastChannel, to the site's other tabs.
 
 const DB_NAME = "readsooner-offline";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const ARTICLES = "articles";
 const META = "meta";
+const ACTIONS = "actions";
 const OWNER_KEY = "owner";
+const AUTO_KEEP_KEY = "autoKeepLimit";
 const CHANNEL = "readsooner-offline";
 
 /** The account the kept articles belong to. */
@@ -47,6 +51,7 @@ function open(): Promise<IDBDatabase> {
       const db = req.result;
       if (!db.objectStoreNames.contains(ARTICLES)) db.createObjectStore(ARTICLES, { keyPath: "id" });
       if (!db.objectStoreNames.contains(META)) db.createObjectStore(META);
+      if (!db.objectStoreNames.contains(ACTIONS)) db.createObjectStore(ACTIONS, { keyPath: "id" });
     };
     req.onsuccess = () => {
       const db = req.result;
@@ -88,7 +93,7 @@ function changed() {
   getChannel()?.postMessage("changed");
 }
 
-/** Calls `listener` whenever the kept articles change, in this tab or another. Returns a function that stops it. */
+/** Calls `listener` whenever the kept articles, actions or settings change, in this tab or another. */
 export function subscribe(listener: () => void): () => void {
   getChannel();
   listeners.add(listener);
@@ -121,8 +126,14 @@ export async function keptVersions(): Promise<Record<string, string>> {
 /**
  * Keeps these copies, replacing older ones of the same articles. An article
  * kept before keeps the time it was first kept, so it stays in its place.
+ * Manual keeps (`autoKept: false`) promote an auto-kept article to pinned;
+ * auto-keeps (`autoKept: true`) never downgrade an already-pinned article.
  */
-export async function putCopies(copies: OfflineCopy[], now = new Date()): Promise<void> {
+export async function putCopies(
+  copies: OfflineCopy[],
+  now = new Date(),
+  options: { autoKept?: boolean } = {},
+): Promise<void> {
   if (copies.length === 0) return;
   const db = await open();
   const transaction = db.transaction(ARTICLES, "readwrite");
@@ -130,7 +141,20 @@ export async function putCopies(copies: OfflineCopy[], now = new Date()): Promis
   for (const copy of copies) {
     const existing = store.get(copy.id) as IDBRequest<KeptArticle | undefined>;
     existing.onsuccess = () => {
-      store.put({ ...copy, keptAt: existing.result?.keptAt ?? now.toISOString() } satisfies KeptArticle);
+      const prev = existing.result;
+      const autoKept =
+        options.autoKept === undefined
+          ? prev?.autoKept
+          : options.autoKept
+            ? prev
+              ? Boolean(prev.autoKept)
+              : true
+            : false;
+      store.put({
+        ...copy,
+        keptAt: prev?.keptAt ?? now.toISOString(),
+        ...(autoKept !== undefined ? { autoKept } : {}),
+      } satisfies KeptArticle);
     };
   }
   await done(transaction);
@@ -146,7 +170,14 @@ export async function updateCopies(copies: OfflineCopy[]): Promise<void> {
   for (const copy of copies) {
     const existing = store.get(copy.id) as IDBRequest<KeptArticle | undefined>;
     existing.onsuccess = () => {
-      if (existing.result) store.put({ ...copy, keptAt: existing.result.keptAt } satisfies KeptArticle);
+      const prev = existing.result;
+      if (prev) {
+        store.put({
+          ...copy,
+          keptAt: prev.keptAt,
+          ...(prev.autoKept !== undefined ? { autoKept: prev.autoKept } : {}),
+        } satisfies KeptArticle);
+      }
     };
   }
   await done(transaction);
@@ -162,12 +193,21 @@ export async function removeKept(ids: string[]): Promise<void> {
   changed();
 }
 
-/** Removes every kept article and the account they belonged to, as signing out does. */
+/** Removes auto-kept articles that are no longer in `keepIds`, leaving manually-pinned ones untouched. */
+export async function pruneAutoKept(keepIds: ReadonlySet<string>): Promise<void> {
+  const kept = await listKept();
+  const stale = kept.filter((article) => article.autoKept && !keepIds.has(article.id)).map((article) => article.id);
+  if (stale.length > 0) await removeKept(stale);
+}
+
+/** Removes every kept article, queued action, auto-keep preference and owner, as signing out does. */
 export async function clearKept(): Promise<void> {
   const db = await open();
-  const transaction = db.transaction([ARTICLES, META], "readwrite");
+  const transaction = db.transaction([ARTICLES, META, ACTIONS], "readwrite");
   transaction.objectStore(ARTICLES).clear();
+  transaction.objectStore(ACTIONS).clear();
   transaction.objectStore(META).delete(OWNER_KEY);
+  transaction.objectStore(META).delete(AUTO_KEEP_KEY);
   await done(transaction);
   changed();
 }
@@ -180,18 +220,20 @@ export async function getOwner(): Promise<KeptOwner | undefined> {
 
 /**
  * Records the signed-in account as the one the kept articles belong to.
- * Articles another account kept here are removed first, so no account sees
- * another's. Returns true when it removed some.
+ * Articles and queued actions from another account are removed first, so no
+ * account sees or replays another's. Returns true when it removed some.
  */
 export async function claimOwner(owner: KeptOwner): Promise<boolean> {
   const db = await open();
-  const transaction = db.transaction([ARTICLES, META], "readwrite");
+  const transaction = db.transaction([ARTICLES, META, ACTIONS], "readwrite");
   const meta = transaction.objectStore(META);
   let cleared = false;
   const current = meta.get(OWNER_KEY) as IDBRequest<KeptOwner | undefined>;
   current.onsuccess = () => {
     if (current.result && current.result.id !== owner.id) {
       transaction.objectStore(ARTICLES).clear();
+      transaction.objectStore(ACTIONS).clear();
+      meta.delete(AUTO_KEEP_KEY);
       cleared = true;
     }
     if (current.result?.id !== owner.id || current.result.email !== owner.email) {
@@ -201,6 +243,103 @@ export async function claimOwner(owner: KeptOwner): Promise<boolean> {
   await done(transaction);
   if (cleared) changed();
   return cleared;
+}
+
+/** How many newest unread Inbox articles this device keeps automatically (0 = off). */
+export async function getAutoKeepLimit(): Promise<AutoKeepLimit> {
+  const db = await open();
+  const value = await request(db.transaction(META).objectStore(META).get(AUTO_KEEP_KEY) as IDBRequest<unknown>);
+  return isAutoKeepLimit(value) ? value : 0;
+}
+
+export async function setAutoKeepLimit(limit: AutoKeepLimit): Promise<void> {
+  const db = await open();
+  const transaction = db.transaction(META, "readwrite");
+  transaction.objectStore(META).put(limit, AUTO_KEEP_KEY);
+  await done(transaction);
+  changed();
+}
+
+/** Queued offline actions, oldest first so the server replays them in order. */
+export async function listOfflineActions(): Promise<OfflineAction[]> {
+  const db = await open();
+  const rows = await request(db.transaction(ACTIONS).objectStore(ACTIONS).getAll() as IDBRequest<OfflineAction[]>);
+  return rows.sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
+}
+
+function actionGroup(kind: OfflineActionKind): "archive" | "favorite" | "delete" {
+  if (kind === "archive" || kind === "unarchive") return "archive";
+  if (kind === "favorite" || kind === "unfavorite") return "favorite";
+  return "delete";
+}
+
+function newActionId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * Queues an offline Archive, Favorite or Delete action and applies it
+ * optimistically to the local kept copy. Earlier superseded actions for the
+ * same article are collapsed so only the final intent is sent on reconnect.
+ */
+export async function queueOfflineAction(
+  articleId: string,
+  action: OfflineActionKind,
+  now = new Date(),
+): Promise<OfflineAction> {
+  const entry: OfflineAction = {
+    id: newActionId(),
+    articleId,
+    action,
+    queuedAt: now.toISOString(),
+  };
+  const group = actionGroup(action);
+  const db = await open();
+  const transaction = db.transaction([ARTICLES, ACTIONS], "readwrite");
+  const articlesStore = transaction.objectStore(ARTICLES);
+  const actionsStore = transaction.objectStore(ACTIONS);
+
+  const existingActions = actionsStore.getAll() as IDBRequest<OfflineAction[]>;
+  existingActions.onsuccess = () => {
+    for (const prev of existingActions.result) {
+      if (prev.articleId !== articleId) continue;
+      if (group === "delete" || actionGroup(prev.action) === group) {
+        actionsStore.delete(prev.id);
+      }
+    }
+    actionsStore.put(entry);
+  };
+
+  if (action === "delete") {
+    articlesStore.delete(articleId);
+  } else {
+    const existingArticle = articlesStore.get(articleId) as IDBRequest<KeptArticle | undefined>;
+    existingArticle.onsuccess = () => {
+      const prev = existingArticle.result;
+      if (!prev) return;
+      const updated: KeptArticle = { ...prev };
+      if (action === "archive") updated.archived = true;
+      if (action === "unarchive") updated.archived = false;
+      if (action === "favorite") updated.favorite = true;
+      if (action === "unfavorite") updated.favorite = false;
+      articlesStore.put(updated);
+    };
+  }
+
+  await done(transaction);
+  changed();
+  return entry;
+}
+
+/** Removes queued actions that the server has applied. */
+export async function clearOfflineActions(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const db = await open();
+  const transaction = db.transaction(ACTIONS, "readwrite");
+  for (const id of ids) transaction.objectStore(ACTIONS).delete(id);
+  await done(transaction);
+  changed();
 }
 
 /** About how many bytes the kept articles take, counting their text as UTF-16, as browsers store it. */
