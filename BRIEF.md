@@ -15,35 +15,41 @@ Stage 1 is built. The later stages are listed so you don't design them out; [the
 
 ## The plan after stage 1
 
-Parts of stages 2 and 3 are built too: the monthly AI limit, sign-in open to everyone, the privacy page, and the extension's listings on Firefox Add-ons and the Chrome Web Store. Next, in this order:
+Parts of stages 2 and 3 are built too: the monthly AI limit, sign-in open to everyone, the privacy page, offline reading (v1), Gemini 4 Neon & Hydrogen support alongside Claude, and the extension's listings on Firefox Add-ons and the Chrome Web Store.
 
-1. **Offline reading, as an installable web app (PWA).**
-   - A service worker, so the app opens without a connection, installed or in the browser.
-   - Users keep articles on the device. A button in the reader stores the clean copy and its summary in the browser (IndexedDB), and removes it again. Offline, the app lists the kept articles and opens them in the reader.
-   - Reading only, at first: Archive, Favorite and Delete wait for a connection. Doing them offline, queued until the app is back online, comes later.
-   - Images come from the articles' own sites, so the first version may leave them out.
-   - Signing out removes the articles kept on that device.
-   - Safari on iPhone and iPad deletes a site's stored data after 7 days without a visit, unless the app is on the Home Screen. The app asks the browser to keep its storage, and Help says to install it.
-2. **Pocket import** (stage 2), from Pocket's CSV and HTML exports.
-   - It keeps tags, favorites, whether an article was archived, and the original saved date.
-   - The server downloads the pages gradually and shows the import's progress. A page that fails stays as a plain link; old links are often dead or paywalled.
-   - Imported articles are summarized only when opened, so an import doesn't use a month's AI allowance on its first day.
-   - Large imports fill the free database's 1 GB sooner, so the admin page watches its size.
-3. **Browser bookmarks and Instapaper** (stage 2), on the same import. Bookmark folders become folders.
-4. **A backup in the user's own cloud.**
-   - The export (Settings → Export) also accepts an access token, as saving does.
-   - An Apple Shortcut, run every day as an automation, fetches the export and saves it to iCloud Drive. Websites can't write to iCloud Drive, and people build the Shortcut from a guide, as they do for saving.
-   - Google Drive, Dropbox and OneDrive each need their own sign-in connection, so they wait until someone asks.
-   - Not planned: keeping the library only in the user's cloud. Search, summaries and syncing between devices need the server to hold the articles, and the server and Claude would still see each one as it is saved.
-5. **Keep less.**
-   - Settings can delete an article's text once it is summarized, or delete articles some days after they are archived.
-   - Account deletion in Settings (stage 3), instead of a request through About.
-6. **Later, if users ask for it: end-to-end encryption.** Articles and summaries are encrypted with a key only the user's devices hold, so the stored library is unreadable, even to the owner. Saving still passes through the server, search runs in the browser, and a lost key loses the library.
-7. **Last: the extension without an account.**
-   - The extension cleans up the open page with Readability and keeps it in its own IndexedDB (with `unlimitedStorage`), with a reader page inside the extension. Chrome and Firefox on a computer.
-   - The first version saves the open page and has Inbox, Favorites and Archive, the reader, search, and export and import to a file in the export's format, so moving to an account later is an import.
-   - Not in it: summaries (later, the user's own Anthropic key, or Chrome's built-in Summarizer, which has no Chinese), Save link (it would need permission to read every website), and phones.
-   - Not a website without an account: a web page can't download other sites' pages, and Safari deletes a site's storage.
+### Planned next (in order)
+
+1. **Dependency upgrades & PR CI.**
+   - Keep `next` / `@next/env` and security-sensitive packages up to date within `pnpm-workspace.yaml`'s release-age rules.
+   - GitHub Actions CI running `pnpm typecheck` and `pnpm test` on PRs and `main`.
+2. **Engineering & performance improvements.**
+   - Deduplicate `getArticle()` per request on the reader page with React `cache()`.
+   - Per-provider / per-model breakdown and Postgres database size on `/admin/usage`.
+   - Comparison mode tuning for 5 models: raise default `JOBS_CONCURRENCY` to `5` and let admins pick which models run in comparison mode.
+   - Faster CJK search with Postgres `pg_trgm` GIN indexes, including `key_points`.
+   - Gate visible models by configured API keys (`ANTHROPIC_API_KEY` / `GEMINI_API_KEY`).
+3. **Smarter offline PWA** (building on offline reading v1).
+   - Queue offline Archive, Favorite and Delete actions in IndexedDB and sync them automatically when back online.
+   - Device-local setting to auto-keep the latest N unread Inbox articles offline (Off / 10 / 25 / 50).
+4. **YouTube & newsletter capture.**
+   - **YouTube:** browser extension captures captions + metadata from the user's session, with server-side fallback for URL-only saves; reader displays a clean timestamped transcript and thumbnail link (keeping strict `frame-src 'none'` CSP).
+   - **Newsletters (email-to-save):** per-user secret address on a subdomain (e.g. `<token>@in.readsooner.com`) managed in Settings, parsed by a Cloudflare Email Worker and ingested through a protected `/api/save/email` endpoint.
+5. **"Ask this article" Q&A.**
+   - Live-streamed answers in the reader, saved as a per-article Q&A thread in Postgres (synced across devices, deletable, included in exports), powered by a configurable fast/cheap model (e.g. Gemini 4 Hydrogen or Claude Haiku 5.5) and metered under `ai_usage` and the monthly AI allowance.
+
+### Todo / Backlog (later)
+
+- **Keyboard shortcuts:** `j`/`k`, `e` (archive), `f` (favorite), `l` (later), `o` (open original), `/` (search) in Inbox, Triage and Reader.
+- **Bearer-token auth on `/api/export` & cloud backup:** let `/api/export` accept personal access tokens so an Apple Shortcut automation can save exports to iCloud Drive (Google Drive, Dropbox and OneDrive wait until someone asks; keeping the library only in the user's cloud is not planned).
+- **Auto-translate summaries:** optional per-user setting to automatically translate summaries when an article isn't in the user's preferred language.
+- **Reading progress memory:** debounced cross-device scroll position per article.
+- **Pocket, Instapaper & browser bookmark import** (stage 2): keep tags, favorites, folders, archive state and saved dates; download gradually with progress and lazy-summarize on open so imports don't burn a month's AI allowance.
+- **Highlights & personal notes:** save passage highlights and notes in the reader, searchable and included in exports.
+- **Cross-lingual semantic search (`pgvector`):** search by concept across languages.
+- **Provider failover:** optional Claude ↔ Gemini fallback on transient 529/503 outages.
+- **Keep less & self-service account deletion** (stage 3): drop article text after summarizing, auto-prune old archived articles, and one-click account deletion in Settings.
+- **Later, if users ask for it: end-to-end encryption.** Articles and summaries are encrypted with a key only the user's devices hold, so the stored library is unreadable, even to the owner. Saving still passes through the server, search runs in the browser, and a lost key loses the library.
+- **Last: the extension without an account.** Clean up the open page with Readability and keep it in the extension's own IndexedDB (`unlimitedStorage`), with a local reader, Inbox, Favorites, Archive, search, and file export/import.
 
 ## Decisions already made
 
