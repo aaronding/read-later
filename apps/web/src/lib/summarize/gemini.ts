@@ -13,15 +13,19 @@ import { errorMessage } from "@/lib/error-message";
 import {
   MAX_ERROR_DETAIL,
   MAX_TOKENS,
+  QA_MAX_TOKENS,
   SUMMARY_FAILURES,
   SummaryError,
   callTimeoutMs,
+  qaTimeoutMs,
   summaryEffort,
   type Effort,
   type FailureMessages,
   type ModelAnswer,
   type ModelRequest,
   type ModelUsage,
+  type TextStreamAnswer,
+  type TextStreamRequest,
 } from "./shared";
 
 let geminiClient: GoogleGenAI | undefined;
@@ -288,4 +292,99 @@ export async function askGemini({ model, system, user, schema, failures, onAnswe
     throw new SummaryError(errorMessage(failures.badFormat), true, stopReason);
   }
   return { json, ...usage };
+}
+
+/**
+ * One Gemini plain-text streaming request (for interactive "Ask this article"
+ * Q&A): streams visible text deltas immediately while omitting thought parts,
+ * accounts for usage including partial streams, and normalizes failures.
+ */
+export async function streamGeminiText({
+  model,
+  system,
+  messages,
+  maxTokens = QA_MAX_TOKENS,
+  effort = "low",
+  signal: callerSignal,
+  failures,
+  onDelta,
+  onAnswer,
+}: TextStreamRequest): Promise<TextStreamAnswer> {
+  if (!geminiClient && !process.env.GEMINI_API_KEY) {
+    throw new SummaryError(errorMessage(failures.apiKeyRejected, { variable: "GEMINI_API_KEY", vercel: "Vercel" }), false);
+  }
+
+  const started = Date.now();
+  const timeoutSignal = AbortSignal.timeout(qaTimeoutMs());
+  const signal = callerSignal ? AbortSignal.any([timeoutSignal, callerSignal]) : timeoutSignal;
+
+  let servedModel: string = model;
+  let lastUsage: GenerateContentResponseUsageMetadata | undefined;
+  let promptBlockReason: string | null = null;
+  let finishReason: string | null = null;
+  let text = "";
+
+  try {
+    const stream = await getGeminiClient().models.generateContentStream({
+      model,
+      contents: messages.map((msg) => ({
+        role: msg.role === "assistant" ? "model" : "user",
+        parts: [{ text: msg.content }],
+      })),
+      config: {
+        systemInstruction: system,
+        maxOutputTokens: maxTokens,
+        thinkingConfig: { thinkingLevel: geminiThinkingLevel(effort) },
+        abortSignal: signal,
+      },
+    });
+    for await (const chunk of stream) {
+      if (chunk.modelVersion) servedModel = chunk.modelVersion.replace(/^models\//, "");
+      if (chunk.usageMetadata) lastUsage = chunk.usageMetadata;
+      if (chunk.promptFeedback?.blockReason) promptBlockReason = chunk.promptFeedback.blockReason;
+      const candidate = chunk.candidates?.[0];
+      if (candidate?.finishReason) finishReason = candidate.finishReason;
+      const delta = chunkText(chunk);
+      if (delta) {
+        text += delta;
+        onDelta(delta);
+      }
+    }
+  } catch (error) {
+    if (lastUsage) {
+      await onAnswer(geminiUsageOf(model, servedModel, effort, started, finishReason ?? promptBlockReason, lastUsage));
+    }
+    if (timeoutSignal.aborted) {
+      throw new SummaryError(errorMessage("summary.timeout"), true);
+    }
+    if (callerSignal?.aborted) {
+      throw error;
+    }
+    if (error instanceof ApiError) {
+      throw new SummaryError(describeGeminiApiError(error, failures), isRetryableGeminiApiError(error));
+    }
+    if (error instanceof TypeError) {
+      throw new SummaryError(errorMessage("summary.apiError", { detail: connectionDetail(error) }), true);
+    }
+    throw error;
+  }
+
+  const stopReason = finishReason ?? promptBlockReason;
+  const usage = geminiUsageOf(model, servedModel, effort, started, stopReason, lastUsage);
+  await onAnswer(usage);
+
+  if (promptBlockReason && promptBlockReason !== BlockedReason.BLOCKED_REASON_UNSPECIFIED) {
+    throw new SummaryError(errorMessage(failures.declined), false, promptBlockReason);
+  }
+  if (finishReason && DECLINED_FINISH_REASONS.has(finishReason)) {
+    throw new SummaryError(errorMessage(failures.declined), false, finishReason);
+  }
+  if (!text.trim()) {
+    if (finishReason === FinishReason.MAX_TOKENS) {
+      throw new SummaryError(errorMessage(failures.cutOff), false, finishReason);
+    }
+    throw new SummaryError(errorMessage(failures.empty), true, stopReason);
+  }
+
+  return { text: text.trim(), ...usage };
 }

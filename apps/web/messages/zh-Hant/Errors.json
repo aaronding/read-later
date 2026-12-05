@@ -69,6 +69,20 @@
       "apiKeyRejected": "AI 服務 不接受這個 API 金鑰。請檢查 {variable}，重新啟動應用程式 (在 {vercel} 上則重新部署)，然後重新翻譯。",
       "apiKeyRejectedWithDetail": "AI 服務 不接受這個 API 金鑰 ({detail})。請檢查 {variable}，重新啟動應用程式 (在 {vercel} 上則重新部署)，然後重新翻譯。",
       "monthlyLimit": "本月的 AI 額度已用完。新的月份開始後，請點「重試」。"
+    },
+    "qa": {
+      "invalidQuestion": "請輸入不超過 {max, number} 個字元的問題。",
+      "notFound": "找不到文章。",
+      "noText": "這篇文章還沒有可供提問的內文。",
+      "monthlyLimit": "本月的 AI 額度已用完。請下個月再試。",
+      "limitReached": "你已針對這篇文章提問 {max, plural, other {# 次}}，已達上限。",
+      "declined": "AI 拒絕回答這個問題。",
+      "declinedCategory": "AI 拒絕回答這個問題 ({category, select, cyber {網路安全} bio {生物安全} frontier_llm {前沿大型語言模型} reasoning_extraction {推理過程擷取} general_harms {一般危害} other {{category}}})。",
+      "cutOff": "回答在完成前就被截斷了。",
+      "tooLong": "文章太長，這個模型無法處理。",
+      "empty": "AI 沒有傳回回答。",
+      "apiKeyRejected": "AI 服務不接受這個 API 金鑰。請檢查 {variable}，重新啟動應用程式 (在 {vercel} 上則重新部署)，然後再試一次。",
+      "apiKeyRejectedWithDetail": "AI 服務不接受這個 API 金鑰 ({detail})。請檢查 {variable}，重新啟動應用程式 (在 {vercel} 上則重新部署)，然後再試一次。"
     }
   }
 }

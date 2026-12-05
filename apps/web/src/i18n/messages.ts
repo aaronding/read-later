@@ -99,6 +99,7 @@ export const CLIENT_NAMESPACES = [
   "ErrorPages",
   "Library",
   "Offline",
+  "Reader",
   "Settings",
 ] as const satisfies readonly Namespace[];
 

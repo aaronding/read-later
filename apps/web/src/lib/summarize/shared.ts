@@ -19,12 +19,19 @@ export function maxInputChars(): number {
 
 // Room for thinking as well as the JSON reply.
 export const MAX_TOKENS = 16_000;
+// Interactive Q&A answers stay concise while still leaving headroom for low thinking.
+export const QA_MAX_TOKENS = 4_096;
 
 // The SDK's own timeout stops counting once a streamed response starts, so
 // each call also gets an overall limit. It keeps one attempt inside a
 // 300-second serverless function, after the page download.
 export function callTimeoutMs(): number {
   return envInt("SUMMARY_TIMEOUT_MS", 150_000);
+}
+
+/** Interactive Q&A fits inside its 60-second streaming route budget. */
+export function qaTimeoutMs(): number {
+  return envInt("QA_TIMEOUT_MS", 55_000);
 }
 
 // The reader, the lists and Compare show the error, so it stays short.
@@ -66,6 +73,17 @@ export const SUMMARY_FAILURES: FailureMessages = {
   apiKeyRejectedWithDetail: "summary.apiKeyRejectedWithDetail",
 };
 
+export const QA_FAILURES: FailureMessages = {
+  declined: "qa.declined",
+  declinedCategory: "qa.declinedCategory",
+  cutOff: "qa.cutOff",
+  tooLong: "qa.tooLong",
+  empty: "qa.empty",
+  badFormat: "qa.empty",
+  apiKeyRejected: "qa.apiKeyRejected",
+  apiKeyRejectedWithDetail: "qa.apiKeyRejectedWithDetail",
+};
+
 export interface ModelRequest {
   model: SummaryModel;
   system: string;
@@ -96,4 +114,25 @@ export interface ModelUsage {
 export interface ModelAnswer extends ModelUsage {
   /** The answer's JSON, not yet checked beyond the schema. */
   json: unknown;
+}
+
+export interface TextStreamMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface TextStreamRequest {
+  model: SummaryModel;
+  system: string;
+  messages: TextStreamMessage[];
+  maxTokens?: number;
+  effort?: Effort;
+  signal?: AbortSignal;
+  failures: FailureMessages;
+  onDelta: (chunk: string) => void;
+  onAnswer: (usage: ModelUsage) => Promise<void>;
+}
+
+export interface TextStreamAnswer extends ModelUsage {
+  text: string;
 }

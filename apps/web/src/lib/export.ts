@@ -3,7 +3,7 @@ import type { createTranslator } from "next-intl";
 import { APP_NAME } from "@/config/app";
 import { modelLabel } from "@/config/models";
 import type { Db } from "@/db";
-import { articleTags, articles, folders, summaries, summaryTranslations, tags } from "@/db/schema";
+import { articleQuestions, articleTags, articles, folders, summaries, summaryTranslations, tags } from "@/db/schema";
 import { userFeedback } from "@/lib/feedback";
 import type { Messages } from "@/i18n/messages";
 import { storedMessageText, type ErrorsTranslator } from "@/i18n/stored-message";
@@ -15,13 +15,18 @@ import { storedMessageText, type ErrorsTranslator } from "@/i18n/stored-message"
 export type ExportTranslator = ReturnType<typeof createTranslator<Messages, "Export">>;
 
 export async function loadExport(db: Db, userId: string) {
-  const [articleRows, summaryRows, folderRows, tagRows, links, translationRows, feedbackRows] = await Promise.all([
+  const [articleRows, summaryRows, folderRows, tagRows, links, translationRows, questionRows, feedbackRows] = await Promise.all([
     db.select().from(articles).where(eq(articles.userId, userId)).orderBy(asc(articles.savedAt)),
     db.select().from(summaries).where(eq(summaries.userId, userId)).orderBy(asc(summaries.createdAt)),
     db.select().from(folders).where(eq(folders.userId, userId)).orderBy(asc(folders.name)),
     db.select().from(tags).where(eq(tags.userId, userId)).orderBy(asc(tags.name)),
     db.select().from(articleTags).where(eq(articleTags.userId, userId)),
     db.select().from(summaryTranslations).where(eq(summaryTranslations.userId, userId)).orderBy(asc(summaryTranslations.createdAt)),
+    db
+      .select()
+      .from(articleQuestions)
+      .where(eq(articleQuestions.userId, userId))
+      .orderBy(asc(articleQuestions.createdAt), asc(articleQuestions.id)),
     userFeedback(db, userId),
   ]);
   const folderName = new Map(folderRows.map((folder) => [folder.id, folder.name]));
@@ -83,6 +88,16 @@ export async function loadExport(db: Db, userId: string) {
               completedAt: translation.completedAt,
             })),
         })),
+      questions: questionRows
+        .filter((row) => row.articleId === article.id)
+        .map((row) => ({
+          question: row.question,
+          answer: row.answer,
+          model: row.model,
+          servedModel: row.servedModel,
+          costUsd: row.costUsd,
+          createdAt: row.createdAt,
+        })),
       text: article.textContent,
       html: article.contentHtml,
     })),
@@ -134,6 +149,12 @@ export function exportToMarkdown(data: ExportData, t: ExportTranslator, tErrors:
         out.push(`#### ${t("translation", { language: translation.language.replace("-", "_") })}`, "", translation.tldr ?? "", "");
         for (const point of translation.keyPoints ?? []) out.push(`- ${point}`);
         out.push("");
+      }
+    }
+    if (article.questions.length > 0) {
+      out.push(`### ${t("questions")}`, "");
+      for (const qa of article.questions) {
+        out.push(`**${qa.question}**`, "", qa.answer, "");
       }
     }
     if (article.text) out.push(`### ${t("article")}`, "", article.text, "");

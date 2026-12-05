@@ -3,7 +3,14 @@ import { z } from "zod";
 import { MODEL_INFO, estimateCostUsd, type SummaryModel } from "@/config/models";
 import type { StoredMessage } from "@/i18n/stored-message";
 import { errorMessage } from "@/lib/error-message";
-import { askGemini, describeGeminiApiError, geminiThinkingLevel, isRetryableGeminiApiError, setGeminiClient } from "./gemini";
+import {
+  askGemini,
+  describeGeminiApiError,
+  geminiThinkingLevel,
+  isRetryableGeminiApiError,
+  setGeminiClient,
+  streamGeminiText,
+} from "./gemini";
 import {
   SUMMARY_JSON_SCHEMA,
   SUMMARY_SYSTEM_PROMPT,
@@ -15,16 +22,20 @@ import {
 import {
   MAX_ERROR_DETAIL,
   MAX_TOKENS,
+  QA_MAX_TOKENS,
   SUMMARY_FAILURES,
   SummaryError,
   callTimeoutMs,
   maxInputChars,
+  qaTimeoutMs,
   summaryEffort,
   type Effort,
   type FailureMessages,
   type ModelAnswer,
   type ModelRequest,
   type ModelUsage,
+  type TextStreamAnswer,
+  type TextStreamRequest,
 } from "./shared";
 
 export {
@@ -284,6 +295,117 @@ export async function askModel(request: ModelRequest): Promise<ModelAnswer> {
     return askGemini(request);
   }
   return askClaude(request);
+}
+
+/**
+ * One Claude plain-text streaming request (for interactive "Ask this article"
+ * Q&A): forwards visible text deltas live, records usage, and normalizes errors.
+ */
+export async function streamClaudeText({
+  model,
+  system,
+  messages,
+  maxTokens = QA_MAX_TOKENS,
+  effort = "low",
+  signal: callerSignal,
+  failures,
+  onDelta,
+  onAnswer,
+}: TextStreamRequest): Promise<TextStreamAnswer> {
+  const started = Date.now();
+  const usageOf = (answer: Anthropic.Beta.BetaMessage): ModelUsage => ({
+    servedModel: answer.model ?? model,
+    effort,
+    ...usageTotals(answer, model),
+    durationMs: Date.now() - started,
+    stopReason: answer.stop_reason ?? null,
+  });
+
+  const timeoutSignal = AbortSignal.timeout(qaTimeoutMs());
+  const signal = callerSignal ? AbortSignal.any([timeoutSignal, callerSignal]) : timeoutSignal;
+  let message: Anthropic.Beta.BetaMessage;
+  let streamed = "";
+  let stream: { currentMessage?: Anthropic.Beta.BetaMessage } | undefined;
+
+  try {
+    const opened = getClient().beta.messages.stream(
+      {
+        model,
+        max_tokens: maxTokens,
+        system,
+        messages,
+        thinking: { type: "adaptive" },
+        output_config: { effort },
+        ...(MODEL_INFO[model].serverFallback
+          ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
+          : {}),
+      },
+      { signal },
+    );
+    stream = opened;
+    if (typeof opened.on === "function") {
+      opened.on("text", (delta) => {
+        if (!delta) return;
+        streamed += delta;
+        onDelta(delta);
+      });
+    }
+    message = await opened.finalMessage();
+  } catch (error) {
+    const partial = stream?.currentMessage;
+    if (partial) await onAnswer(usageOf(partial));
+    if (timeoutSignal.aborted) {
+      throw new SummaryError(errorMessage("summary.timeout"), true);
+    }
+    if (callerSignal?.aborted) {
+      throw error;
+    }
+    if (error instanceof Anthropic.APIError) {
+      throw new SummaryError(describeApiError(error, failures), isRetryableApiError(error));
+    }
+    throw error;
+  }
+
+  const usage = usageOf(message);
+  await onAnswer(usage);
+
+  if (message.stop_reason === "refusal") {
+    const category = message.stop_details?.category;
+    throw new SummaryError(
+      category ? errorMessage(failures.declinedCategory, { category }) : errorMessage(failures.declined),
+      false,
+      "refusal",
+    );
+  }
+  if (message.stop_reason === "model_context_window_exceeded") {
+    throw new SummaryError(errorMessage(failures.tooLong), false, message.stop_reason);
+  }
+
+  const lastFallback = message.content.findLastIndex((block) => block.type === "fallback");
+  const finalBlocks = message.content
+    .slice(lastFallback + 1)
+    .filter((block): block is Anthropic.Beta.BetaTextBlock => block.type === "text")
+    .map((block) => block.text)
+    .join("");
+  const finalText = finalBlocks || streamed;
+  if (!streamed && finalText) onDelta(finalText);
+
+  if (!finalText.trim()) {
+    if (message.stop_reason === "max_tokens") {
+      throw new SummaryError(errorMessage(failures.cutOff), false, "max_tokens");
+    }
+    throw new SummaryError(errorMessage(failures.empty), true, message.stop_reason);
+  }
+
+  return { text: finalText.trim(), ...usage };
+}
+
+/** One plain-text streaming request, routed to the model's provider. */
+export async function streamModelText(request: TextStreamRequest): Promise<TextStreamAnswer> {
+  if (MODEL_INFO[request.model].provider === "google") {
+    return streamGeminiText(request);
+  }
+  return streamClaudeText(request);
 }
 
 export interface SummarizeInput {

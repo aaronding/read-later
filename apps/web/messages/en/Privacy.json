@@ -5,7 +5,7 @@
     "glance": {
       "heading": "In short",
       "kept": "{app} keeps your Google name and email, and what you save.",
-      "ai": "<strong>To summarize an article, {app} sends its text, title and address to an AI service</strong>, with the names of up to {tags, number} of your tags. Never your name or email.",
+      "ai": "<strong>To summarize an article or answer your questions about it, {app} sends its text, title and address (and your question, when you ask one) to an AI service</strong>, with the names of up to {tags, number} of your tags for summaries. Never your name or email.",
       "tracking": "No ads, analytics or tracking. Nothing is sold, and what you save is never shown to anyone else.",
       "choices": "Export everything at any time, and ask for your account to be deleted from the <link>About</link> page."
     },
@@ -13,7 +13,7 @@
       "heading": "What {app} keeps",
       "account": "<strong>Your Google account:</strong> your name, email, the address of your profile picture, and the sign-in tokens Google returns. Nothing else from Google.",
       "sessions": "<strong>Sign-ins:</strong> the IP address and browser of each signed-in session.",
-      "saved": "<strong>What you save:</strong> each page’s address, the page as it was saved (or video transcript, or newsletter sent to your {app} inbox address), its clean copy, and its summaries and translations.",
+      "saved": "<strong>What you save:</strong> each page’s address, the page as it was saved (or video transcript, or newsletter sent to your {app} inbox address), its clean copy, and its summaries, translations and saved questions and answers.",
       "library": "<strong>Your library:</strong> settings, folders, tags, and which articles are read, favorites or archived.",
       "tokens": "<strong>Access tokens:</strong> a name and a hash; the token itself is shown once and never stored.",
       "usage": "<strong>AI usage:</strong> the model, tokens, estimated cost and time of each AI answer.",

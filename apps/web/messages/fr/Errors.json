@@ -69,6 +69,20 @@
       "apiKeyRejected": "Le service d’IA a refusé la clé d’API. Vérifiez {variable}, redémarrez l’application (redéployez-la sur {vercel}), puis relancez la traduction.",
       "apiKeyRejectedWithDetail": "Le service d’IA a refusé la clé d’API ({detail}). Vérifiez {variable}, redémarrez l’application (redéployez-la sur {vercel}), puis relancez la traduction.",
       "monthlyLimit": "l’allocation IA de ce mois-ci est épuisée. Utilisez Réessayer une fois le nouveau mois commencé."
+    },
+    "qa": {
+      "invalidQuestion": "Posez une question d’au plus {max, number} caractères.",
+      "notFound": "Article introuvable.",
+      "noText": "Il n’y a pas encore de texte d’article à interroger.",
+      "monthlyLimit": "L’allocation IA de ce mois-ci est épuisée. Réessayez le mois prochain.",
+      "limitReached": "Vous avez déjà posé {max, plural, one {# question} other {# questions}} sur cet article, le maximum autorisé.",
+      "declined": "L’IA a refusé de répondre à cette question.",
+      "declinedCategory": "L’IA a refusé de répondre à cette question ({category, select, cyber {cybersécurité} bio {biosécurité} frontier_llm {IA de pointe} reasoning_extraction {extraction du raisonnement} general_harms {préjudices généraux} other {{category}}}).",
+      "cutOff": "La réponse a été interrompue avant d’être terminée.",
+      "tooLong": "L’article est trop long pour ce modèle.",
+      "empty": "L’IA n’a renvoyé aucune réponse.",
+      "apiKeyRejected": "Le service d’IA a refusé la clé d’API. Vérifiez {variable}, redémarrez l’application (redéployez-la sur {vercel}), puis réessayez.",
+      "apiKeyRejectedWithDetail": "Le service d’IA a refusé la clé d’API ({detail}). Vérifiez {variable}, redémarrez l’application (redéployez-la sur {vercel}), puis réessayez."
     }
   }
 }

@@ -10,6 +10,20 @@
     "openTheOriginal": "<link>打开原文</link>。",
     "deleteConfirm": "删除这篇文章及其摘要？",
     "actionsLabel": "文章操作",
-    "backTo": "{list, select, inbox {返回收件箱} favorites {返回收藏} archive {返回归档} triage {返回整理} other {返回}}"
+    "backTo": "{list, select, inbox {返回收件箱} favorites {返回收藏} archive {返回归档} triage {返回整理} other {返回}}",
+    "qa": {
+      "heading": "就本文提问",
+      "count": "{count, plural, other {# 个提问}}",
+      "inputLabel": "针对这篇文章提问",
+      "placeholder": "针对这篇文章提问…",
+      "ask": "提问",
+      "answering": "正在回答…",
+      "stop": "停止",
+      "delete": "删除",
+      "failed": "未能获取回答，请重试。",
+      "deleteFailed": "未能删除此提问。",
+      "paused": "本月 AI 额度已用完，下月起可继续提问。",
+      "limitReached": "这篇文章已达到 {max, plural, other {# 个提问}}的上限。"
+    }
   }
 }
