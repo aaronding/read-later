@@ -28,7 +28,7 @@
     },
     "browser": {
       "heading": "Dans votre navigateur",
-      "articles": "<strong>Les articles gardés hors ligne :</strong> leur copie épurée et leur résumé, avec l’e-mail du compte qui les a gardés, restent dans le stockage du navigateur de cet appareil jusqu’à ce que vous les retiriez ou vous déconnectiez. Ils ne sont envoyés nulle part.",
+      "articles": "<strong>Les articles gardés hors ligne :</strong> leur copie épurée et leur résumé, avec l’e-mail du compte qui les a gardés, votre réglage de conservation automatique pour ce navigateur, ainsi que les actions Archiver, Favori ou Supprimer effectuées hors ligne, restent dans le stockage du navigateur de cet appareil jusqu’à leur synchronisation, leur retrait ou votre déconnexion.",
       "app": "<strong>L’application elle-même :</strong> une page de {app}, avec ses scripts, ses styles, son logo et les polices qu’elle utilise, pour qu’elle s’ouvre sans connexion."
     },
     "cookies": {

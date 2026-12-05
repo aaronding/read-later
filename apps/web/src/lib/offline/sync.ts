@@ -1,44 +1,91 @@
-import type { HaveVersions, OfflineSync } from "./copy";
-import { getKept, keptVersions, putCopies, removeKept, updateCopies } from "./store";
+import type { AutoKeepLimit, HaveVersions, OfflineAction, OfflineSync } from "./copy";
+import {
+  clearOfflineActions,
+  getAutoKeepLimit,
+  getKept,
+  keptVersions,
+  listOfflineActions,
+  pruneAutoKept,
+  putCopies,
+  removeKept,
+  updateCopies,
+} from "./store";
 
-// Keeping an article on the device, and bringing the kept copies up to date
-// while online (decision 153). Both ask POST /api/offline.
+// Keeping an article on the device, replaying offline actions, and bringing
+// kept + auto-kept copies up to date while online (decisions 153, 162).
 
 const ENDPOINT = "/api/offline";
 
-async function ask(have: HaveVersions): Promise<OfflineSync> {
+async function ask(payload: {
+  have: HaveVersions;
+  actions?: OfflineAction[];
+  autoKeepLimit?: AutoKeepLimit;
+}): Promise<OfflineSync> {
   const response = await fetch(ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ have }),
+    body: JSON.stringify(payload),
     cache: "no-store",
   });
   if (!response.ok) throw new Error(`The server answered ${response.status}`);
   return (await response.json()) as OfflineSync;
 }
 
-/** Downloads an article's copy and keeps it. Returns false when the server no longer has it. */
+/** Downloads an article's copy and pins it manually. Returns false when the server no longer has it. */
 export async function keepArticle(id: string): Promise<boolean> {
-  const { copies, removed } = await ask({ [id]: (await getKept(id))?.version ?? null });
+  const { copies, removed } = await ask({ have: { [id]: (await getKept(id))?.version ?? null } });
   if (removed.includes(id)) {
     await removeKept([id]);
     return false;
   }
-  await putCopies(copies);
+  await putCopies(copies, new Date(), { autoKept: false });
   await askToPersist();
   return true;
 }
 
 /**
- * Brings every kept copy up to date: a summary written since, an article
- * changed or deleted on another device. Does nothing when nothing is kept.
+ * Replays any queued offline actions, updates kept copies, pulls auto-kept
+ * unread Inbox articles when enabled, and prunes stale auto-kept copies.
+ * Does nothing when there are no kept articles, no pending actions and
+ * auto-keep is off.
  */
 export async function syncKept(): Promise<void> {
-  const have = await keptVersions();
-  if (Object.keys(have).length === 0) return;
-  const { copies, removed } = await ask(have);
-  await updateCopies(copies);
-  await removeKept(removed);
+  const [have, actions, autoKeepLimit] = await Promise.all([
+    keptVersions(),
+    listOfflineActions(),
+    getAutoKeepLimit(),
+  ]);
+  if (Object.keys(have).length === 0 && actions.length === 0 && autoKeepLimit === 0) return;
+
+  const { copies, removed, appliedActions, autoKeepIds } = await ask({
+    have,
+    ...(actions.length > 0 ? { actions } : {}),
+    ...(autoKeepLimit > 0 ? { autoKeepLimit } : {}),
+  });
+
+  if (appliedActions && appliedActions.length > 0) {
+    await clearOfflineActions(appliedActions);
+  }
+  if (removed.length > 0) {
+    await removeKept(removed);
+  }
+
+  const autoSet = new Set(autoKeepIds ?? []);
+  const existingUpdates = copies.filter((copy) => Object.prototype.hasOwnProperty.call(have, copy.id));
+  const newAutoCopies = copies.filter((copy) => !Object.prototype.hasOwnProperty.call(have, copy.id) && autoSet.has(copy.id));
+
+  if (existingUpdates.length > 0) {
+    await updateCopies(existingUpdates);
+  }
+  if (newAutoCopies.length > 0) {
+    await putCopies(newAutoCopies, new Date(), { autoKept: true });
+    await askToPersist();
+  }
+  if (autoKeepLimit === 0) {
+    await pruneAutoKept(new Set());
+  } else if (autoKeepIds !== undefined) {
+    await pruneAutoKept(autoSet);
+  }
 }
 
 /**

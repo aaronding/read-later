@@ -1,8 +1,12 @@
 {
   "Offline": {
     "pageTitle": "已下載的文章",
-    "offline": "你目前離線。下載到本機的文章仍可閱讀；封存、我的最愛和刪除要等連線後才能進行。",
+    "offline": "你目前離線。下載到本機的文章仍可閱讀，封存、我的最愛和刪除會在恢復連線後自動同步。",
     "online": "已恢復連線。<link>開啟收件匣</link>",
+    "pendingSync": "{count, plural, other {有 # 項離線變更等待同步。}}",
+    "actionsLabel": "文章操作",
+    "favorite": "我的最愛",
+    "deleteConfirm": "確定要永久刪除這篇文章嗎？恢復連線後伺服器上的文章也會一併刪除。",
     "keptFor": "帳號：{email}",
     "empty": "本機還沒有下載文章。連線時開啟一篇文章，選擇<strong>下載到本機</strong>。",
     "notKept": "這篇文章沒有下載到本機，需要連線才能開啟。",
@@ -25,6 +29,11 @@
       "open": "查看已下載的文章",
       "removeAll": "全部移除",
       "removeAllConfirm": "要移除本機下載的所有文章嗎？",
+      "autoKeepLabel": "自動下載收件匣中最新的未讀文章",
+      "autoKeepOff": "關閉（僅手動下載）",
+      "autoKeepCount": "最新 {count, number} 篇未讀文章",
+      "autoKeepHelp": "僅套用於這個瀏覽器。你手動點選「下載到本機」的文章在已讀後仍會保留。",
+      "syncing": "正在同步離線文章…",
       "safari": "在 {iphone} 和 {ipad} 上，除非 {app} 已加入主畫面，否則 {safari} 會在 7 天未造訪後刪除這些文章：點一下「分享」→「加入主畫面」。"
     }
   }

@@ -4,15 +4,21 @@ import type { OfflineCopy } from "./copy";
 import {
   claimOwner,
   clearKept,
+  clearOfflineActions,
   closeStore,
+  getAutoKeepLimit,
   getKept,
   getOwner,
   keptBytes,
   keptIdList,
   keptVersions,
   listKept,
+  listOfflineActions,
+  pruneAutoKept,
   putCopies,
+  queueOfflineAction,
   removeKept,
+  setAutoKeepLimit,
   subscribe,
   updateCopies,
 } from "./store";
@@ -176,5 +182,71 @@ describe("keeping and syncing with the server", () => {
     vi.stubGlobal("fetch", fetchMock);
     await syncKept();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("replays queued offline actions and clears applied ones", async () => {
+    await putCopies([copy(ID_A)]);
+    const queued = await queueOfflineAction(ID_A, "archive", new Date("2026-10-02T00:00:00Z"));
+    expect((await getKept(ID_A))?.archived).toBe(true);
+    const fetchMock = answer({ copies: [copy(ID_A, { version: "2:", archived: true })], removed: [], appliedActions: [queued.id] });
+    vi.stubGlobal("fetch", fetchMock);
+    await syncKept();
+    expect(sent(fetchMock)).toEqual({ have: { [ID_A]: "1:" }, actions: [queued] });
+    expect(await listOfflineActions()).toEqual([]);
+  });
+
+  it("auto-keeps newest unread Inbox articles and prunes stale auto-kept ones without dropping pinned articles", async () => {
+    await putCopies([copy(ID_A)], new Date("2026-10-01T00:00:00Z"), { autoKept: false });
+    await setAutoKeepLimit(10);
+    const first = answer({ copies: [copy(ID_B)], removed: [], appliedActions: [], autoKeepIds: [ID_B] });
+    vi.stubGlobal("fetch", first);
+    await syncKept();
+    expect(sent(first)).toEqual({ have: { [ID_A]: "1:" }, autoKeepLimit: 10 });
+    expect((await getKept(ID_A))?.autoKept).toBe(false);
+    expect((await getKept(ID_B))?.autoKept).toBe(true);
+
+    // Next sync: ID_B left the unread Inbox window, ID_A was pinned manually.
+    const second = answer({ copies: [], removed: [], appliedActions: [], autoKeepIds: [] });
+    vi.stubGlobal("fetch", second);
+    await syncKept();
+    expect((await listKept()).map((article) => article.id)).toEqual([ID_A]);
+  });
+});
+
+describe("offline actions and auto-keep preferences", () => {
+  it("collapses superseded actions for the same article and removes deleted local copies", async () => {
+    await putCopies([copy(ID_A)]);
+    await queueOfflineAction(ID_A, "archive", new Date("2026-10-02T00:00:00Z"));
+    await queueOfflineAction(ID_A, "unarchive", new Date("2026-10-02T00:01:00Z"));
+    await queueOfflineAction(ID_A, "favorite", new Date("2026-10-02T00:02:00Z"));
+    expect((await getKept(ID_A))).toMatchObject({ archived: false, favorite: true });
+    expect((await listOfflineActions()).map((a) => a.action)).toEqual(["unarchive", "favorite"]);
+
+    const del = await queueOfflineAction(ID_A, "delete", new Date("2026-10-02T00:03:00Z"));
+    expect(await getKept(ID_A)).toBeUndefined();
+    expect((await listOfflineActions()).map((a) => a.action)).toEqual(["delete"]);
+
+    await clearOfflineActions([del.id]);
+    expect(await listOfflineActions()).toEqual([]);
+  });
+
+  it("clears queued actions and auto-keep preference on sign-out or account switch", async () => {
+    await claimOwner({ id: "user-1", email: "one@example.com" });
+    await putCopies([copy(ID_A)], new Date(), { autoKept: true });
+    await setAutoKeepLimit(25);
+    await queueOfflineAction(ID_A, "favorite");
+    expect(await getAutoKeepLimit()).toBe(25);
+
+    await claimOwner({ id: "user-2", email: "two@example.com" });
+    expect(await listOfflineActions()).toEqual([]);
+    expect(await getAutoKeepLimit()).toBe(0);
+
+    await putCopies([copy(ID_B)], new Date(), { autoKept: true });
+    await setAutoKeepLimit(10);
+    await queueOfflineAction(ID_B, "archive");
+    await clearKept();
+    expect(await listOfflineActions()).toEqual([]);
+    expect(await getAutoKeepLimit()).toBe(0);
+    await pruneAutoKept(new Set());
   });
 });

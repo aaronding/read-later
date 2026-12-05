@@ -1,8 +1,12 @@
 {
   "Offline": {
     "pageTitle": "已下载的文章",
-    "offline": "你已离线。下载到本机的文章仍可阅读；归档、收藏和删除需等联网后进行。",
+    "offline": "你已离线。下载到本机的文章仍可阅读，归档、收藏和删除会在恢复联网后自动同步。",
     "online": "已恢复联网。<link>打开收件箱</link>",
+    "pendingSync": "{count, plural, other {有 # 项离线更改等待同步。}}",
+    "actionsLabel": "文章操作",
+    "favorite": "收藏",
+    "deleteConfirm": "确定永久删除这篇文章吗？恢复联网后服务器上的文章也会一并删除。",
     "keptFor": "账号：{email}",
     "empty": "本机还没有下载文章。联网时打开一篇文章，选择<strong>下载到本机</strong>。",
     "notKept": "这篇文章没有下载到本机，需要联网才能打开。",
@@ -25,6 +29,11 @@
       "open": "查看已下载的文章",
       "removeAll": "全部移除",
       "removeAllConfirm": "要移除本机下载的所有文章吗？",
+      "autoKeepLabel": "自动下载收件箱中最新的未读文章",
+      "autoKeepOff": "关闭（仅手动下载）",
+      "autoKeepCount": "最新 {count, number} 篇未读文章",
+      "autoKeepHelp": "仅对当前浏览器生效。你手动点击“下载到本机”的文章在已读后仍会保留。",
+      "syncing": "正在同步离线文章…",
       "safari": "在 {iphone} 和 {ipad} 上，除非 {app} 已添加到主屏幕，否则 {safari} 会在 7 天未访问后删除这些文章：轻点“分享”→“添加到主屏幕”。"
     }
   }
