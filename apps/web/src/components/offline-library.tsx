@@ -140,7 +140,7 @@ export function OfflineLibrary() {
                   </a>
                 </h2>
                 <div className="meta">
-                  <span>{article.siteName || new URL(article.url).hostname}</span>
+                  <span>{article.siteName || (/^https?:/i.test(article.url) ? new URL(article.url).hostname : "")}</span>
                   {article.readingMinutes ? <span>{tCommon("minRead", { minutes: article.readingMinutes })}</span> : null}
                   <span>{t.rich("keptOn", { date: () => <LocalDate value={article.keptAt} /> })}</span>
                   {article.archived && <span className="badge">{tCommon("archive")}</span>}
@@ -215,7 +215,7 @@ function OfflineReader({ article, online }: { article: KeptArticle; online: bool
     <article>
       <header className="reader-header">
         <div className="meta">
-          <span>{article.siteName || new URL(article.url).hostname}</span>
+          <span>{article.siteName || (/^https?:/i.test(article.url) ? new URL(article.url).hostname : "")}</span>
           {article.author && <span>{article.author}</span>}
           {article.publishedAt && (
             <span>
@@ -224,9 +224,11 @@ function OfflineReader({ article, online }: { article: KeptArticle; online: bool
           )}
           {article.readingMinutes ? <span>{tCommon("minRead", { minutes: article.readingMinutes })}</span> : null}
           {article.previewOnly && <span className="badge warn">{tCommon("previewOnly")}</span>}
-          <a href={article.url} target="_blank" rel="noopener noreferrer">
-            {t("openOriginal")}
-          </a>
+          {/^https?:/i.test(article.url) && (
+            <a href={article.url} target="_blank" rel="noopener noreferrer">
+              {t("openOriginal")}
+            </a>
+          )}
           {/* Where the reader online has Keep offline. */}
           <button
             type="button"
@@ -279,9 +281,11 @@ function OfflineReader({ article, online }: { article: KeptArticle; online: bool
       <footer className="reader-footer">
         <div className="meta">
           <span>{tCommon.rich("savedOn", { date: () => <LocalDate value={article.savedAt} /> })}</span>
-          <a href={article.url} target="_blank" rel="noopener noreferrer">
-            {t("openOriginal")}
-          </a>
+          {/^https?:/i.test(article.url) && (
+            <a href={article.url} target="_blank" rel="noopener noreferrer">
+              {t("openOriginal")}
+            </a>
+          )}
         </div>
         <OfflineReaderActions article={article} online={online} />
       </footer>

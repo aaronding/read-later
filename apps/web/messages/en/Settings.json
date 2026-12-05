@@ -28,6 +28,17 @@
     },
     "copy": "Copy",
     "copied": "Copied",
+    "newsletter": {
+      "heading": "Newsletter inbox",
+      "intro": "Forward newsletters or subscribe with your secret address below. Emails sent to it appear in your Inbox and are summarized automatically.",
+      "create": "Create address",
+      "creating": "Creating…",
+      "regenerate": "Regenerate address",
+      "regenerateConfirm": "Replace your newsletter address? Emails sent to the old address will be rejected.",
+      "disable": "Disable",
+      "disableConfirm": "Disable your newsletter address? Emails sent to it will be rejected.",
+      "hint": "Keep this address private. Subscription confirmation emails arrive in your Inbox so you can confirm and delete them."
+    },
     "folders": {
       "heading": "Folders",
       "empty": "No folders yet. Choose or create one at the bottom of an article.",

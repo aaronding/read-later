@@ -28,6 +28,17 @@
     },
     "copy": "Copier",
     "copied": "Copié",
+    "newsletter": {
+      "heading": "Boîte aux lettres pour newsletters",
+      "intro": "Transférez des newsletters ou abonnez-vous avec votre adresse secrète ci-dessous. Les e-mails envoyés à cette adresse arrivent dans votre boîte de réception et sont résumés automatiquement.",
+      "create": "Créer une adresse",
+      "creating": "Création…",
+      "regenerate": "Régénérer l’adresse",
+      "regenerateConfirm": "Remplacer votre adresse de newsletter ? Les e-mails envoyés à l’ancienne adresse seront refusés.",
+      "disable": "Désactiver",
+      "disableConfirm": "Désactiver votre adresse de newsletter ? Les e-mails envoyés à cette adresse seront refusés.",
+      "hint": "Gardez cette adresse confidentielle. Les e-mails de confirmation d’abonnement arrivent dans votre boîte de réception pour que vous puissiez confirmer puis les supprimer."
+    },
     "folders": {
       "heading": "Dossiers",
       "empty": "Aucun dossier pour l’instant. Choisissez ou créez un dossier en bas d’un article.",

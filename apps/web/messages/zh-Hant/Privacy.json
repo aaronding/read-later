@@ -13,7 +13,7 @@
       "heading": "{app} 保存的資料",
       "account": "<strong>你的 Google 帳戶：</strong>名稱、電子郵件地址、大頭貼的網址，以及 Google 傳回的登入權杖。不會從 Google 取得其他資料。",
       "sessions": "<strong>登入紀錄：</strong>每個登入工作階段的 IP 位址和瀏覽器。",
-      "saved": "<strong>你儲存的內容：</strong>每個網頁的網址、儲存時的網頁、簡潔的閱讀版本，以及它的摘要和翻譯。",
+      "saved": "<strong>你儲存的內容：</strong>每個網頁的網址、儲存時的網頁（或影片字幕、或寄到你專屬 {app} 地址的電子報）、簡潔的閱讀版本，以及它的摘要和翻譯。",
       "library": "<strong>你的資料庫：</strong>設定、資料夾、標籤，以及哪些文章已讀、已加入我的最愛或已封存。",
       "tokens": "<strong>存取權杖：</strong>名稱和雜湊值；權杖本身只顯示一次，從不保存。",
       "usage": "<strong>AI 用量：</strong>AI 每次回答使用的模型、token 數、估計費用和耗時。",

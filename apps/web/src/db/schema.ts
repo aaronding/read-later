@@ -146,6 +146,22 @@ export const apiTokens = pgTable(
   (t) => [index("api_tokens_user_id_idx").on(t.userId)],
 );
 
+// Per-user secret address for forwarding or subscribing newsletters
+// (<local_part>@in.readsooner.com, decision 164).
+export const inboxAddresses = pgTable(
+  "inbox_addresses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    localPart: text("local_part").notNull().unique(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("inbox_addresses_user_id_idx").on(t.userId)],
+);
+
 export const folders = pgTable(
   "folders",
   {
@@ -161,7 +177,7 @@ export const folders = pgTable(
 
 export type ArticleStatus = "pending" | "processing" | "ready" | "failed";
 export type ContentSource = "client" | "server";
-export type SaveSource = "extension" | "shortcut" | "android" | "web" | "api";
+export type SaveSource = "extension" | "shortcut" | "android" | "web" | "api" | "email";
 
 export const articles = pgTable(
   "articles",
@@ -452,4 +468,5 @@ export type SummaryTranslation = typeof summaryTranslations.$inferSelect;
 export type AiUsage = typeof aiUsage.$inferSelect;
 export type Job = typeof jobs.$inferSelect;
 export type ApiToken = typeof apiTokens.$inferSelect;
+export type InboxAddress = typeof inboxAddresses.$inferSelect;
 export type UserSettings = typeof userSettings.$inferSelect;
