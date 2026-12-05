@@ -5,7 +5,7 @@
 
 # ReadSooner
 
-A personal read-later app in the spirit of Pocket. Save an article while you browse; the app keeps the original link, a clean copy of the article, and a short summary written by Claude in the article's own language.
+A personal read-later app in the spirit of Pocket. Save an article while you browse; the app keeps the original link, a clean copy of the article, and a short summary written by Claude or Gemini in the article's own language.
 
 Its domain is readsooner.com. The display name is the `APP_NAME` constant in [`packages/brand/index.js`](packages/brand/index.js); change it there and everything follows, the browser extension included. The repository, the `@read-later` packages and the `readlater` database keep the working name, Read Later ([decision 117](docs/decisions.md)). The logo, in [`packages/brand/logo`](packages/brand/logo), doesn't spell out the name, so it can stay.
 
@@ -22,13 +22,14 @@ This is **stage 1**: one owner, Google sign-in, saving from Chrome, Firefox, Saf
 | `docs/` | Setup guides, the Shortcut and extension guides, the server guide, and [decisions](docs/decisions.md) |
 | `Dockerfile`, `docker-compose.yml` | The one-server setup |
 | `.github/workflows/backup.yml` | The nightly database backup to Cloudflare R2 |
+| `.github/workflows/ci.yml` | Runs `pnpm typecheck` and `pnpm test` on pull requests and `main` |
 
 ## How it works
 
 1. **Saving.** The extension, the Shortcut, Android's Share menu and the web app's paste box all end up at `POST /api/save` (or the same code behind it). The request is authenticated with a personal access token, stored as a `pending` article together with a job, and answered right away with "Saved".
 2. **Background jobs.** Jobs live in a Postgres table and are claimed with `FOR UPDATE SKIP LOCKED` by one function, `processJobs()`. A job downloads the page if only a URL was sent (http and https only, private addresses blocked, with time and size limits), extracts the article with Mozilla Readability, sanitizes it with DOMPurify, applies the paywall rules, then queues a summary for each model wanted. Failures are retried with backoff.
 3. **Who runs the jobs.** On Vercel, `processJobs()` runs right after each save through Next.js `after()`, and the Cloudflare Worker calls `/api/jobs/run` every 5 minutes as a safety net. On a server, a worker process runs it in a loop.
-4. **Summaries.** Each summary is one Claude API call that returns structured JSON: a one-sentence TL;DR, 3 to 5 short key points (more for longer articles) and 1 to 3 suggested tags, all in the article's language. Every row stores its tokens, estimated cost and time, so the three models (Opus 5.5, Sonnet 5.5, Haiku 5.5) can be compared side by side. Every answer Claude gives, for summaries and translations alike, is also recorded in `ai_usage` with its model, tokens, cost and time; admins see each user's total by week, month and year in **Usage**. Each user may spend up to `AI_MONTHLY_LIMIT_USD` ($1 by default) a month; they see only the share used, are warned at 80%, and once it is used up their saves wait for Retry in the next month.
+4. **Summaries.** Each summary is one Anthropic or Google Gemini API call that returns structured JSON: a one-sentence TL;DR, 3 to 5 short key points (more for longer articles) and 1 to 3 suggested tags, all in the article's language. Every row stores its tokens, estimated cost and time, so the five models (Claude Opus 5.5, Sonnet 5.5, Haiku 5.5, Gemini 4 Neon and Gemini 4 Hydrogen) can be compared side by side. Every answer a model gives, for summaries and translations alike, is also recorded in `ai_usage` with its model, tokens, cost and time; admins see each user's total by week, month and year in **Usage**. Each user may spend up to `AI_MONTHLY_LIMIT_USD` ($1 by default) a month; they see only the share used, are warned at 80%, and once it is used up their saves wait for Retry in the next month.
 5. **Languages.** The app is in English, French, Simplified Chinese and Traditional Chinese (with Taiwan's usage), chosen in **Settings → Language** or, until then, from the browser. Summaries stay in each article's own language, and the reader can translate one into another of these languages, by the model that wrote it, up to three times per summary. Simplified and Traditional Chinese count as one language there: a Chinese summary can go to English or French, an English one to either Chinese. See [Translations](#translations).
 
 6. **The site.** Signed out, `/` is a homepage, and `/about`, `/privacy` and `/help` can be read too; the footer on every page links to them, and visitors choose the language and theme at the top of each page. About has a feedback form for signed-in users, account deletion requests included, and shows visitors who aren't signed in the address `contact@readsooner.com`; admins read the messages in **Feedback** and see the deployed version on About. Help holds the step-by-step guides for each device. Search engines are offered those pages through `robots.txt` and a sitemap, and a shared link to them shows a picture of the homepage ([decisions 146 to 148](docs/decisions.md)). The privacy policy states only what the code does, so a change to what the app keeps, sends or for how long means changing the policy too, in every language ([decisions 125 to 129 and 142](docs/decisions.md)).
@@ -60,6 +61,7 @@ You need **Node.js 24**, **pnpm** and Git. Docker is not needed.
    - `ALLOWED_EMAILS`: your Google account's email, or `*` to let anyone with a Google account sign in. `BLOCKED_EMAILS` then keeps particular accounts out.
    - `ADMIN_EMAILS`: your email again, to see each summary's cost, Compare models, comparison mode and the AI usage report.
    - `ANTHROPIC_API_KEY`: your Claude API key, or use the mock below.
+   - `GEMINI_API_KEY`: optional, your Gemini API key from Google AI Studio if you use Gemini 4 Neon or Gemini 4 Hydrogen.
 
 4. Create the tables, then start the app:
 
@@ -93,7 +95,7 @@ You need **Node.js 24**, **pnpm** and Git. Docker is not needed.
 
 ### Tests
 
-`pnpm test` runs the unit tests (URL normalization, address blocking, paywall rules, extraction against saved sample pages, the job queue, the translations' completeness, the kept articles' storage in a stand-in IndexedDB, and the service worker's answers to requests, run in a sandbox) and an integration test of save → job → summary with Claude mocked. They use [PGlite](https://pglite.dev), an in-memory Postgres, so they need no database.
+`pnpm test` runs the unit tests (URL normalization, address blocking, paywall rules, extraction against saved sample pages, the job queue, the translations' completeness, the kept articles' storage in a stand-in IndexedDB, and the service worker's answers to requests, run in a sandbox) and an integration test of save → job → summary with Claude and Gemini mocked. They use [PGlite](https://pglite.dev), an in-memory Postgres, so they need no database.
 
 The service worker is registered only by a production build, since under `pnpm dev` it would keep files that hot reloading replaces. To try offline reading, run `pnpm build && pnpm start`, keep an article, then turn the connection off (in Chrome's developer tools, **Network → Offline**).
 
@@ -118,11 +120,11 @@ Traditional Chinese follows Taiwan's vocabulary (設定, 登入, 帳號, 資料�
 
 ## Putting it online (the free setup)
 
-Everything runs on free plans except the Claude API, which is paid per use. Each step below has its own guide. Each one involves creating an account or entering payment details, so do them yourself, in this order:
+Everything runs on free plans except AI API usage (Claude and optionally Gemini), which is paid per use (or covered by monthly Gemini subscription developer credits). Each step below has its own guide. Each one involves creating an account or entering payment details, so do them yourself, in this order:
 
 1. [Neon](docs/setup/neon.md): the Postgres database.
 2. [Google OAuth client](docs/setup/google-oauth.md): Google sign-in.
-3. [Anthropic API key](docs/setup/anthropic.md): summaries (paid per use).
+3. [Anthropic API key](docs/setup/anthropic.md): Claude summaries (paid per use), and optionally `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com) for Gemini 4 Neon and Hydrogen.
 4. [Vercel](docs/setup/vercel.md): hosts the web app.
 5. [DNS on Cloudflare](docs/setup/dns.md): the app's address, `www.readsooner.com`.
 6. [Cloudflare Worker cron](docs/setup/cloudflare-worker-cron.md): the safety net for background jobs.
