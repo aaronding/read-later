@@ -1,0 +1,20 @@
+{
+  "name": "email-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "postal-mime": "4.2.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261012.1",
+    "typescript": "5.9.3",
+    "vitest": "5.0.4",
+    "wrangler": "4.149.0"
+  }
+}

@@ -104,6 +104,21 @@ beforeAll(async () => {
       res.writeHead(401, { "content-type": "text/html" });
       return res.end("<form><input type=password></form>");
     }
+    if (path === "/echo-post" && req.method === "POST") {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            method: req.method,
+            contentType: req.headers["content-type"],
+            body: Buffer.concat(chunks).toString("utf8"),
+          }),
+        );
+      });
+      return;
+    }
     res.writeHead(404);
     res.end("not found");
   });
@@ -223,6 +238,20 @@ describe("safeFetch", () => {
 
     it("counts the size after decompression", async () => {
       expect((await fetchError(`${base()}/gzip-bomb`)).code).toBe("too_large");
+    });
+
+    it("supports POST requests with a JSON body", async () => {
+      const response = await safeFetch(`${base()}/echo-post`, options({
+        method: "POST",
+        contentType: "application/json",
+        body: JSON.stringify({ videoId: "dQw4w9WgXcQ" }),
+      }));
+      expect(response.status).toBe(200);
+      expect(JSON.parse(response.body.toString("utf8"))).toEqual({
+        method: "POST",
+        contentType: "application/json",
+        body: JSON.stringify({ videoId: "dQw4w9WgXcQ" }),
+      });
     });
   });
 });

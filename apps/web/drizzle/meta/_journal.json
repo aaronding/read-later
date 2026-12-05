@@ -71,6 +71,13 @@
       "when": 1796447530343,
       "tag": "0009_comparison_models_and_trgm",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796448884702,
+      "tag": "0010_inbox_addresses",
+      "breakpoints": true
     }
   ]
 }

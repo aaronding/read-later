@@ -1,9 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { deleteFolderAction, revokeTokenAction, updateLocaleAction, updateSettingsAction } from "@/app/actions";
+import {
+  deleteFolderAction,
+  disableInboxAddressAction,
+  revokeTokenAction,
+  rotateInboxAddressAction,
+  updateLocaleAction,
+  updateSettingsAction,
+} from "@/app/actions";
 import { AppearancePicker } from "@/components/appearance-picker";
 import { ConfirmButton } from "@/components/confirm-button";
+import { CopyButton } from "@/components/copy-button";
 import { LocalDate } from "@/components/local-date";
 import { OfflineSettings } from "@/components/offline-settings";
 import { SignOutButton } from "@/components/sign-in-button";
@@ -15,6 +23,7 @@ import { HTML_LANG, LOCALES, LOCALE_NAMES } from "@/i18n/locales";
 import { getAllowance, renewalDate, shareValue } from "@/lib/allowance";
 import { isAdmin, requireUser } from "@/lib/auth";
 import { listFolders } from "@/lib/folders";
+import { emailInboxDomain, formatInboxAddress, getActiveInboxAddress } from "@/lib/inbox-address";
 import { getSavedAppearance } from "@/lib/saved-appearance";
 import { getSettings } from "@/lib/settings";
 import { listApiTokens } from "@/lib/tokens";
@@ -27,13 +36,16 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function SettingsPage() {
   const user = await requireUser("/settings");
   const db = getDb();
-  const [settings, tokens, folders, appearance, allowance] = await Promise.all([
+  const inboxDomain = emailInboxDomain();
+  const [settings, tokens, folders, appearance, allowance, inboxAddress] = await Promise.all([
     getSettings(db, user.id),
     listApiTokens(db, user.id),
     listFolders(db, user.id),
     getSavedAppearance(),
     getAllowance(db, user.id),
+    inboxDomain ? getActiveInboxAddress(db, user.id) : Promise.resolve(null),
   ]);
+  const fullInboxAddress = inboxAddress ? formatInboxAddress(inboxAddress.localPart, inboxDomain) : null;
   const [t, tCommon, tAppearance, format] = await Promise.all([
     getTranslations("Settings"),
     getTranslations("Common"),
@@ -182,6 +194,40 @@ export default async function SettingsPage() {
           </div>
         ))}
       </section>
+
+      {inboxDomain && (
+        <section className="card" aria-labelledby="newsletter-heading">
+          <h2 id="newsletter-heading">{t("newsletter.heading")}</h2>
+          <p className="muted">{t("newsletter.intro")}</p>
+          {fullInboxAddress ? (
+            <>
+              <div className="token-row">
+                <code>{fullInboxAddress}</code>
+                <CopyButton text={fullInboxAddress} />
+              </div>
+              <p className="muted small">{t("newsletter.hint")}</p>
+              <div className="card-actions">
+                <form action={rotateInboxAddressAction} className="inline-form">
+                  <ConfirmButton className="button small" message={t("newsletter.regenerateConfirm")}>
+                    {t("newsletter.regenerate")}
+                  </ConfirmButton>
+                </form>
+                <form action={disableInboxAddressAction} className="inline-form">
+                  <ConfirmButton className="button small danger" message={t("newsletter.disableConfirm")}>
+                    {t("newsletter.disable")}
+                  </ConfirmButton>
+                </form>
+              </div>
+            </>
+          ) : (
+            <form action={rotateInboxAddressAction}>
+              <SubmitButton className="button primary" pendingText={t("newsletter.creating")}>
+                {t("newsletter.create")}
+              </SubmitButton>
+            </form>
+          )}
+        </section>
+      )}
 
       <section className="card" aria-labelledby="devices-heading">
         <h2 id="devices-heading">{t("devices.heading")}</h2>

@@ -13,7 +13,7 @@
       "heading": "{app} 保存的信息",
       "account": "<strong>你的 Google 账号：</strong>姓名、邮箱、头像的地址，以及 Google 返回的登录令牌。不会从 Google 获取其他信息。",
       "sessions": "<strong>登录记录：</strong>每个登录会话的 IP 地址和浏览器。",
-      "saved": "<strong>你保存的内容：</strong>每个网页的地址、保存时的网页、简洁的正文副本，以及它的摘要和翻译。",
+      "saved": "<strong>你保存的内容：</strong>每个网页的地址、保存时的网页（或视频字幕、或发往你专属 {app} 地址的邮件订阅）、简洁的正文副本，以及它的摘要和翻译。",
       "library": "<strong>你的资料库：</strong>设置、文件夹、标签，以及哪些文章已读、已收藏或已归档。",
       "tokens": "<strong>访问令牌：</strong>名称和哈希值；令牌本身只显示一次，从不保存。",
       "usage": "<strong>AI 用量：</strong>AI 每次回答所用的模型、token 数、估算费用和耗时。",

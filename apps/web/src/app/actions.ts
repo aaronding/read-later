@@ -31,6 +31,7 @@ import { MAX_FEEDBACK_LENGTH, MAX_FEEDBACK_PER_DAY, sendFeedback } from "@/lib/f
 import { deleteFolder, findOrCreateFolder, setArticleFolder } from "@/lib/folders";
 import { connectRedirect, extensionTokenName, parseConnectRequest } from "@/lib/extension-connect";
 import { createApiToken, revokeApiToken } from "@/lib/tokens";
+import { createOrRotateInboxAddress, disableInboxAddress } from "@/lib/inbox-address";
 import { deleteTranslation, requestTranslation } from "@/lib/translations";
 import { parseHttpUrl, parsePastedUrl } from "@/lib/urls";
 
@@ -285,6 +286,18 @@ export async function revokeTokenAction(formData: FormData) {
   const id = String(formData.get("tokenId") ?? "");
   if (!UUID.test(id)) throw new Error("Invalid token id.");
   await revokeApiToken(getDb(), user.id, id);
+  refresh();
+}
+
+export async function rotateInboxAddressAction() {
+  const user = await requireUser();
+  await createOrRotateInboxAddress(getDb(), user.id);
+  refresh();
+}
+
+export async function disableInboxAddressAction() {
+  const user = await requireUser();
+  await disableInboxAddress(getDb(), user.id);
   refresh();
 }
 

@@ -13,7 +13,7 @@
       "heading": "Ce que {app} conserve",
       "account": "<strong>Votre compte Google :</strong> votre nom, votre adresse e-mail, l’adresse de votre photo de profil et les jetons de connexion que Google renvoie. Rien d’autre de Google.",
       "sessions": "<strong>Connexions :</strong> l’adresse IP et le navigateur de chaque session connectée.",
-      "saved": "<strong>Ce que vous enregistrez :</strong> l’adresse de chaque page, la page telle qu’elle a été enregistrée, sa copie épurée, ses résumés et ses traductions.",
+      "saved": "<strong>Ce que vous enregistrez :</strong> l’adresse de chaque page, la page telle qu’elle a été enregistrée (ou la transcription d’une vidéo, ou une newsletter envoyée à votre adresse {app}), sa copie épurée, ses résumés et ses traductions.",
       "library": "<strong>Votre bibliothèque :</strong> paramètres, dossiers, tags, et quels articles sont lus, en favori ou archivés.",
       "tokens": "<strong>Jetons d’accès :</strong> un nom et une empreinte ; le jeton lui-même n’est affiché qu’une fois et n’est jamais conservé.",
       "usage": "<strong>Utilisation de l’IA :</strong> le modèle, les tokens, le coût estimé et la durée de chaque réponse de l’IA.",

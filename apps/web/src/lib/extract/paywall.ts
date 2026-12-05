@@ -420,6 +420,7 @@ const KIND_OF_REASON: Partial<Record<ErrorKey, PreviewKind>> = {
   "preview.loginPage": "login",
   "preview.browserCheck": "login",
   "preview.teaser": "teaser",
+  "preview.youtubeNoCaptions": "teaser",
   "preview.tooShort": "too_short",
   ...Object.fromEntries(Object.values(REFUSED_DOWNLOAD).map((key) => [key, "login"])),
 };

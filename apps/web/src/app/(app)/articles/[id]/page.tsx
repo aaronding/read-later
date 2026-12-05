@@ -84,9 +84,11 @@ export default async function ReaderPage({ params, searchParams }: Props) {
           )}
           {article.readingMinutes ? <span>{tCommon("minRead", { minutes: article.readingMinutes })}</span> : null}
           {article.previewOnly && <span className="badge warn">{tCommon("previewOnly")}</span>}
-          <a href={article.url} target="_blank" rel="noopener noreferrer">
-            {t("openOriginal")}
-          </a>
+          {/^https?:/i.test(article.url) && (
+            <a href={article.url} target="_blank" rel="noopener noreferrer">
+              {t("openOriginal")}
+            </a>
+          )}
           <KeepOfflineButton articleId={article.id} />
         </div>
         <h1 lang={article.lang ?? undefined}>{article.title || article.url}</h1>
@@ -160,9 +162,11 @@ export default async function ReaderPage({ params, searchParams }: Props) {
       <footer className="reader-footer">
         <div className="meta">
           <span>{tCommon.rich("savedOn", { date: () => <LocalDate value={article.savedAt} /> })}</span>
-          <a href={article.url} target="_blank" rel="noopener noreferrer">
-            {t("openOriginal")}
-          </a>
+          {/^https?:/i.test(article.url) && (
+            <a href={article.url} target="_blank" rel="noopener noreferrer">
+              {t("openOriginal")}
+            </a>
+          )}
           <KeepOfflineButton articleId={article.id} />
         </div>
         <ReaderActions article={article} folderName={folderName} back={back.href} />

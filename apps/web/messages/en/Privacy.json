@@ -13,7 +13,7 @@
       "heading": "What {app} keeps",
       "account": "<strong>Your Google account:</strong> your name, email, the address of your profile picture, and the sign-in tokens Google returns. Nothing else from Google.",
       "sessions": "<strong>Sign-ins:</strong> the IP address and browser of each signed-in session.",
-      "saved": "<strong>What you save:</strong> each page’s address, the page as it was saved, its clean copy, and its summaries and translations.",
+      "saved": "<strong>What you save:</strong> each page’s address, the page as it was saved (or video transcript, or newsletter sent to your {app} inbox address), its clean copy, and its summaries and translations.",
       "library": "<strong>Your library:</strong> settings, folders, tags, and which articles are read, favorites or archived.",
       "tokens": "<strong>Access tokens:</strong> a name and a hash; the token itself is shown once and never stored.",
       "usage": "<strong>AI usage:</strong> the model, tokens, estimated cost and time of each AI answer.",

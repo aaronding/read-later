@@ -49,6 +49,12 @@ describe("normalizeUrl", () => {
   it("lowercases the host and removes default ports", () => {
     expect(normalizeUrl("HTTPS://Example.COM:443/Path")).toBe("https://example.com/Path");
   });
+
+  it("canonicalizes YouTube watch, short and youtu.be URLs to one video address", () => {
+    expect(normalizeUrl("https://youtu.be/dQw4w9WgXcQ?si=abc&t=42")).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+    expect(normalizeUrl("https://m.youtube.com/watch?v=dQw4w9WgXcQ&t=15s&list=PL1")).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+    expect(normalizeUrl("https://www.youtube.com/shorts/dQw4w9WgXcQ")).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  });
 });
 
 describe("trustedCanonicalUrl", () => {
