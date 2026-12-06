@@ -9,7 +9,7 @@
       "weekOf": "Week of {date}",
       "user": "User",
       "answers": "Answers",
-      "answersDetail": "{summaries, plural, one {# summary} other {# summaries}} · {translations, plural, one {# translation} other {# translations}} · {questions, plural, one {# question} other {# questions}}",
+      "answersDetail": "{summaries, plural, one {# summary} other {# summaries}} · {translations, plural, one {# translation} other {# translations}} · {questions, plural, one {# question} other {# questions}} · {transcriptions, plural, one {# transcript} other {# transcripts}}",
       "tokens": "Tokens in / out",
       "cost": "Cost",
       "time": "Time",

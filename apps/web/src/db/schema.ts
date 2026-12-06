@@ -351,7 +351,7 @@ export const summaryTranslations = pgTable(
   ],
 );
 
-export type AiUsageKind = "summary" | "translation" | "qa";
+export type AiUsageKind = "summary" | "translation" | "qa" | "transcription";
 
 // Every answer Claude gave, usable or not, for cost reports and limits.
 // Summaries and translations are written again or removed, so their own rows

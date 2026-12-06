@@ -3,6 +3,7 @@ import { ApiError, BlockedReason, FinishReason, ThinkingLevel, type GenerateCont
 import { afterEach, describe, expect, it } from "vitest";
 import { estimateCostUsd } from "@/config/models";
 import { englishText } from "@/i18n/stored-message";
+import { YOUTUBE_TRANSCRIBE_MODEL, transcribeYoutubeWithGemini } from "./gemini";
 import {
   SummaryError,
   describeApiError,
@@ -282,5 +283,52 @@ describe("summarizeArticle with Gemini", () => {
     expect(err).toBeInstanceOf(SummaryError);
     expect(err).toMatchObject({ retryable: true });
     expect(partialUsages).toMatchObject([{ inputTokens: 600, outputTokens: 15 }]);
+  });
+
+  it("transcribes a YouTube URL via Gemini TRANSCRIPT layer and optionally falls back to AUDIO", async () => {
+    delete process.env.GEMINI_API_KEY;
+    expect(
+      await transcribeYoutubeWithGemini({
+        videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        onAnswer: async () => {},
+      }),
+    ).toBeNull();
+
+    const layers: unknown[] = [];
+    const usages: ModelUsage[] = [];
+    const fake = {
+      models: {
+        generateContentStream: async (req: { contents: Array<{ parts: Array<{ videoMetadata?: { contentLayers?: unknown } }> }> }) => {
+          const layer = req.contents[0]?.parts[0]?.videoMetadata?.contentLayers;
+          layers.push(layer);
+          const payload =
+            layers.length === 1
+              ? JSON.stringify({ language: "", segments: [] })
+              : JSON.stringify({ language: "en", segments: [{ startSec: 5, text: "Hello from audio." }] });
+          async function* iter() {
+            yield {
+              modelVersion: `models/${YOUTUBE_TRANSCRIBE_MODEL}`,
+              text: payload,
+              candidates: [{ finishReason: FinishReason.STOP }],
+              usageMetadata: { promptTokenCount: 200, candidatesTokenCount: 40, thoughtsTokenCount: 10 },
+            };
+          }
+          return iter();
+        },
+      },
+    } as unknown as GoogleGenAI;
+    setGeminiClient(fake);
+
+    const result = await transcribeYoutubeWithGemini({
+      videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      allowAudioFallback: true,
+      onAnswer: async (usage) => {
+        usages.push(usage);
+      },
+    });
+    expect(layers).toEqual([["TRANSCRIPT"], ["AUDIO"]]);
+    expect(result).toEqual({ language: "en", captions: [{ startSec: 5, text: "Hello from audio." }] });
+    expect(usages).toHaveLength(2);
+    expect(usages[0]).toMatchObject({ inputTokens: 200, outputTokens: 50 });
   });
 });

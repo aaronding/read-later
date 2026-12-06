@@ -12,20 +12,26 @@ import { previewIsSummarizable, previewKindOfReason, type PreviewKind } from "@/
 import { msnArticlePage, msnArticleRef, msnContentUrl } from "@/lib/extract/msn";
 import {
   canonicalYoutubeUrl,
+  mergeYoutubeMeta,
   parseExtensionYoutubeCapture,
   parseYoutubeCaptionsJson3,
   parseYoutubeCaptionsXml,
+  parseYoutubeOembed,
   parseYoutubePlayerResponse,
   parseYoutubeWatchHtml,
   pickCaptionTrack,
+  youtubeOembedUrl,
+  youtubeThumbnailUrl,
   youtubeVideoId,
   youtubeVideoPage,
   type YoutubeVideoData,
+  type YoutubeVideoMeta,
 } from "@/lib/extract/youtube";
 import { decodeHtml, isHtmlContentType } from "@/lib/net/decode";
 import { FetchError, safeFetch, type SafeFetchResponse } from "@/lib/net/safe-fetch";
 import { refreshSearchVector } from "@/lib/search-index";
 import { getSettings, modelsForNewSave } from "@/lib/settings";
+import { YOUTUBE_TRANSCRIBE_MODEL, transcribeYoutubeWithGemini } from "@/lib/summarize/gemini";
 import { SummaryError, summarizeArticle } from "@/lib/summarize/summarize";
 import { SUMMARY_TAG_LIMIT } from "@/lib/summarize/prompt";
 import { trustedCanonicalUrl, normalizeUrl } from "@/lib/urls";
@@ -230,11 +236,25 @@ async function youtubeAndroidPlayerData(videoId: string): Promise<YoutubeVideoDa
   };
 }
 
+/** Maximum video length (seconds) eligible for Gemini AUDIO fallback when no captions exist. */
+const YOUTUBE_AUDIO_FALLBACK_MAX_SECONDS = 20 * 60;
+
+async function youtubeOembedMeta(videoId: string): Promise<YoutubeVideoMeta | null> {
+  try {
+    const response = await safeFetch(youtubeOembedUrl(videoId), fetchOptions("application/json"));
+    if (response.status !== 200) return null;
+    return parseYoutubeOembed(JSON.parse(response.body.toString("utf-8")), videoId);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Fetches a YouTube video's metadata and captions on the server for URL-only
  * saves (or when the extension couldn't capture captions). Tries InnerTube's
  * Android player first (whose caption URLs don't require a web PO token), then
- * falls back to the watch HTML.
+ * the watch HTML, and fills missing title/channel metadata from oEmbed (which
+ * works even when datacenter IPs are blocked on the player/watch endpoints).
  */
 async function youtubeServerData(videoId: string): Promise<YoutubeVideoData | null> {
   const fromAndroid = await youtubeAndroidPlayerData(videoId);
@@ -258,8 +278,26 @@ async function youtubeServerData(videoId: string): Promise<YoutubeVideoData | nu
     // keep Android metadata if watch page failed
   }
 
-  if (fromWatch && fromWatch.captions.length > 0) return fromWatch;
-  return fromWatch ?? fromAndroid;
+  let meta = mergeYoutubeMeta(fromWatch, fromAndroid);
+  if (!meta?.title || !meta.channel) {
+    const oembed = await youtubeOembedMeta(videoId);
+    meta = mergeYoutubeMeta(meta, oembed);
+  }
+  const captions = fromWatch?.captions.length ? fromWatch.captions : (fromAndroid?.captions ?? []);
+  if (!meta && captions.length === 0) return null;
+  return {
+    ...(meta ?? {
+      videoId,
+      title: null,
+      channel: null,
+      description: null,
+      publishedAt: null,
+      durationSeconds: null,
+      language: null,
+      thumbnailUrl: youtubeThumbnailUrl(videoId),
+    }),
+    captions,
+  };
 }
 
 /** The addresses the page itself names: its trusted canonical URL, and for our own downloads where redirects ended (link shorteners). */
@@ -341,14 +379,61 @@ export async function processArticle(db: Db, job: Job): Promise<void> {
     const fromExtension = submitted ? parseExtensionYoutubeCapture(submitted, ytId) : null;
     const serverData =
       fromExtension && fromExtension.captions.length > 0 ? null : await youtubeServerData(ytId).catch(() => null);
-    const ytData =
+    let ytData: YoutubeVideoData | null =
       fromExtension && fromExtension.captions.length > 0
         ? fromExtension
         : serverData && serverData.captions.length > 0
           ? serverData
-          : fromExtension ?? serverData;
+          : fromExtension || serverData
+            ? {
+                ...(mergeYoutubeMeta(fromExtension, serverData) ?? (fromExtension ?? serverData)!),
+                captions: fromExtension?.captions.length ? fromExtension.captions : (serverData?.captions ?? []),
+              }
+            : null;
+    // Cloud IPs (such as Vercel) are often blocked by YouTube's timedtext and
+    // player endpoints. When direct fetches return no captions, fall back to
+    // Gemini's native YouTube URL support (using the low-cost TRANSCRIPT layer).
+    if (!ytData || ytData.captions.length === 0) {
+      const allowance = await getAllowance(db, article.userId);
+      if (!allowance.reached) {
+        const allowAudioFallback =
+          ytData?.durationSeconds != null && ytData.durationSeconds <= YOUTUBE_AUDIO_FALLBACK_MAX_SECONDS;
+        const fromGemini = await transcribeYoutubeWithGemini({
+          videoUrl: canonicalYoutubeUrl(ytId),
+          allowAudioFallback,
+          onAnswer: (usage) =>
+            recordUsage(
+              db,
+              {
+                userId: article.userId,
+                articleId: article.id,
+                summaryId: null,
+                kind: "transcription",
+                model: YOUTUBE_TRANSCRIBE_MODEL,
+              },
+              usage,
+            ),
+        });
+        if (fromGemini && fromGemini.captions.length > 0) {
+          ytData = {
+            ...(ytData ?? {
+              videoId: ytId,
+              title: null,
+              channel: null,
+              description: null,
+              publishedAt: null,
+              durationSeconds: null,
+              language: null,
+              thumbnailUrl: youtubeThumbnailUrl(ytId),
+            }),
+            language: fromGemini.language ?? ytData?.language ?? null,
+            captions: fromGemini.captions,
+          };
+        }
+      }
+    }
     if (ytData) {
-      contentSource = ytData === fromExtension ? "client" : "server";
+      contentSource = fromExtension && ytData === fromExtension ? "client" : "server";
       pageUrl = canonicalYoutubeUrl(ytId);
       extracted = extract({
         html: youtubeVideoPage(ytData),

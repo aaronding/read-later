@@ -9,7 +9,7 @@
       "weekOf": "{date}当周",
       "user": "用户",
       "answers": "回答",
-      "answersDetail": "摘要 {summaries, plural, other {# 次}} · 翻译 {translations, plural, other {# 次}} · 问答 {questions, plural, other {# 次}}",
+      "answersDetail": "摘要 {summaries, plural, other {# 次}} · 翻译 {translations, plural, other {# 次}} · 问答 {questions, plural, other {# 次}} · 转录 {transcriptions, plural, other {# 次}}",
       "tokens": "输入 / 输出词元",
       "cost": "费用",
       "time": "耗时",
