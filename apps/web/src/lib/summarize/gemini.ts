@@ -4,12 +4,14 @@ import {
   FinishReason,
   GoogleGenAI,
   ThinkingLevel,
+  VideoMetadataContentLayer,
   type GenerateContentResponse,
   type GenerateContentResponseUsageMetadata,
 } from "@google/genai";
 import { estimateCostUsd, type SummaryModel } from "@/config/models";
 import type { StoredMessage } from "@/i18n/stored-message";
 import { errorMessage } from "@/lib/error-message";
+import { parseGeminiYoutubeTranscript, type YoutubeCaptionCue } from "@/lib/extract/youtube";
 import {
   MAX_ERROR_DETAIL,
   MAX_TOKENS,
@@ -387,4 +389,135 @@ export async function streamGeminiText({
   }
 
   return { text: text.trim(), ...usage };
+}
+
+export const YOUTUBE_TRANSCRIBE_MODEL: SummaryModel = "gemini-4-hydrogen";
+
+const YOUTUBE_TRANSCRIPT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["language", "segments"],
+  properties: {
+    language: { type: "string" },
+    segments: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["startSec", "text"],
+        properties: {
+          startSec: { type: "integer" },
+          text: { type: "string" },
+        },
+      },
+    },
+  },
+} as const;
+
+const YOUTUBE_TRANSCRIPT_PROMPT =
+  "Return the full spoken transcript of this video as JSON, grouped into clean ~45-second paragraphs with accurate punctuation and startSec timestamps (integer seconds). Keep the original spoken language and set language to its BCP-47 code (for example en, fr, zh-Hans). Do not summarize or omit sections. If no spoken transcript is available, return an empty segments array.";
+
+const YOUTUBE_TRANSCRIBE_TIMEOUT_MS = 120_000;
+const YOUTUBE_TRANSCRIBE_MAX_TOKENS = 32_768;
+
+export interface YoutubeTranscriptionRequest {
+  videoUrl: string;
+  /** Fall back to the AUDIO layer when TRANSCRIPT returns empty (caller should bound by duration). */
+  allowAudioFallback?: boolean;
+  onAnswer: (usage: ModelUsage) => Promise<void>;
+}
+
+export interface YoutubeTranscriptionResult {
+  language: string | null;
+  captions: YoutubeCaptionCue[];
+}
+
+async function runYoutubeLayer(
+  videoUrl: string,
+  layer: VideoMetadataContentLayer,
+  onAnswer: (usage: ModelUsage) => Promise<void>,
+): Promise<YoutubeTranscriptionResult | null> {
+  const started = Date.now();
+  const signal = AbortSignal.timeout(YOUTUBE_TRANSCRIBE_TIMEOUT_MS);
+  const effort: Effort = "low";
+
+  let servedModel: string = YOUTUBE_TRANSCRIBE_MODEL;
+  let lastUsage: GenerateContentResponseUsageMetadata | undefined;
+  let promptBlockReason: string | null = null;
+  let finishReason: string | null = null;
+  let text = "";
+
+  try {
+    const stream = await getGeminiClient().models.generateContentStream({
+      model: YOUTUBE_TRANSCRIBE_MODEL,
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              fileData: { fileUri: videoUrl, mimeType: "video/*" },
+              videoMetadata: { contentLayers: [layer] },
+            },
+            { text: YOUTUBE_TRANSCRIPT_PROMPT },
+          ],
+        },
+      ],
+      config: {
+        responseMimeType: "application/json",
+        responseJsonSchema: YOUTUBE_TRANSCRIPT_SCHEMA,
+        maxOutputTokens: YOUTUBE_TRANSCRIBE_MAX_TOKENS,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        abortSignal: signal,
+      },
+    });
+    for await (const chunk of stream) {
+      if (chunk.modelVersion) servedModel = chunk.modelVersion.replace(/^models\//, "");
+      if (chunk.usageMetadata) lastUsage = chunk.usageMetadata;
+      if (chunk.promptFeedback?.blockReason) promptBlockReason = chunk.promptFeedback.blockReason;
+      const candidate = chunk.candidates?.[0];
+      if (candidate?.finishReason) finishReason = candidate.finishReason;
+      text += chunkText(chunk);
+    }
+  } catch (error) {
+    if (lastUsage) {
+      await onAnswer(
+        geminiUsageOf(YOUTUBE_TRANSCRIBE_MODEL, servedModel, effort, started, finishReason ?? promptBlockReason, lastUsage),
+      );
+    }
+    console.warn(`Gemini YouTube ${layer} fallback failed:`, error instanceof Error ? error.message : String(error));
+    return null;
+  }
+
+  const stopReason = finishReason ?? promptBlockReason;
+  await onAnswer(geminiUsageOf(YOUTUBE_TRANSCRIBE_MODEL, servedModel, effort, started, stopReason, lastUsage));
+
+  if (promptBlockReason && promptBlockReason !== BlockedReason.BLOCKED_REASON_UNSPECIFIED) return null;
+  if (finishReason && DECLINED_FINISH_REASONS.has(finishReason)) return null;
+  if (!text.trim()) return null;
+
+  try {
+    const parsed = parseGeminiYoutubeTranscript(JSON.parse(text));
+    return parsed.captions.length > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetches a public YouTube video's transcript via Gemini's native YouTube URL
+ * handling (using the low-cost TRANSCRIPT layer first, and optionally AUDIO for
+ * bounded-length videos without captions). Returns null when Gemini is not
+ * configured or cannot transcribe the video.
+ */
+export async function transcribeYoutubeWithGemini({
+  videoUrl,
+  allowAudioFallback = false,
+  onAnswer,
+}: YoutubeTranscriptionRequest): Promise<YoutubeTranscriptionResult | null> {
+  if (!geminiClient && !process.env.GEMINI_API_KEY?.trim()) return null;
+
+  const fromTranscript = await runYoutubeLayer(videoUrl, VideoMetadataContentLayer.TRANSCRIPT, onAnswer);
+  if (fromTranscript) return fromTranscript;
+  if (!allowAudioFallback) return null;
+  return runYoutubeLayer(videoUrl, VideoMetadataContentLayer.AUDIO, onAnswer);
 }

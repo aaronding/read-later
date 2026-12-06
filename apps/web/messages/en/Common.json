@@ -21,6 +21,7 @@
     "delete": "Delete",
     "retry": "Retry",
     "retrying": "Retrying…",
+    "refresh": "Refresh",
     "tryAgain": "Try again",
     "queued": "Queued…",
     "allowanceNearing": "You’ve used {share, number, percent} of this month’s AI allowance for summaries and translations. It renews on {date}.",

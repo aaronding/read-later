@@ -12,6 +12,7 @@ import { LocalDate } from "@/components/local-date";
 import { MarkOpened } from "@/components/mark-opened";
 import { ReaderActions } from "@/components/reader-actions";
 import { FloatingBack } from "@/components/reader-navigation";
+import { SiteIcon } from "@/components/site-icon";
 import { SummaryCard } from "@/components/summary-card";
 import { SuggestedTags } from "@/components/suggested-tags";
 import { SummaryTranslations } from "@/components/summary-translations";
@@ -20,6 +21,7 @@ import { getDb } from "@/db";
 import { storedMessageText } from "@/i18n/stored-message";
 import { getAllowance } from "@/lib/allowance";
 import { isAdmin, requireUser } from "@/lib/auth";
+import { displayHostname } from "@/lib/favicon";
 import { listFolders } from "@/lib/folders";
 import { getArticle, shownSummary } from "@/lib/library";
 import { listArticleQuestions, qaLimitForUser } from "@/lib/qa";
@@ -82,7 +84,10 @@ export default async function ReaderPage({ params, searchParams }: Props) {
 
       <header className="reader-header">
         <div className="meta">
-          <span>{article.siteName}</span>
+          <span className="site-name">
+            <SiteIcon url={article.url} />
+            <span>{article.siteName || displayHostname(article.url)}</span>
+          </span>
           {article.author && <span>{article.author}</span>}
           {article.publishedAt && (
             <span>

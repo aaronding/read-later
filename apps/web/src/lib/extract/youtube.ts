@@ -72,6 +72,10 @@ export function youtubeThumbnailUrl(videoId: string): string {
   return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 }
 
+export function youtubeOembedUrl(videoId: string): string {
+  return `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalYoutubeUrl(videoId))}&format=json`;
+}
+
 function cleanString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
@@ -213,7 +217,54 @@ export function parseYoutubePlayerResponse(
     language: captionTracks[0]?.languageCode ?? null,
     thumbnailUrl: youtubeThumbnailUrl(videoId),
   };
+  // Blocked responses (e.g. LOGIN_REQUIRED on datacenter IPs) omit videoDetails and captions.
+  if (!meta.title && !meta.channel && !meta.description && captionTracks.length === 0) return null;
   return { meta, captionTracks };
+}
+
+/** Parses public video metadata from YouTube's oEmbed JSON endpoint. */
+export function parseYoutubeOembed(data: unknown, videoId: string): YoutubeVideoMeta | null {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const rec = data as Record<string, unknown>;
+  const title = cleanString(rec.title);
+  const channel = cleanString(rec.author_name);
+  if (!title && !channel) return null;
+  return {
+    videoId,
+    title,
+    channel,
+    description: null,
+    publishedAt: null,
+    durationSeconds: null,
+    language: null,
+    thumbnailUrl: cleanString(rec.thumbnail_url) ?? youtubeThumbnailUrl(videoId),
+  };
+}
+
+/** Merges video metadata, keeping non-null fields from `primary` and filling gaps from `fallback`. */
+export function mergeYoutubeMeta(primary: YoutubeVideoMeta | null, fallback: YoutubeVideoMeta | null): YoutubeVideoMeta | null {
+  if (!primary) return fallback;
+  if (!fallback) return primary;
+  return {
+    videoId: primary.videoId,
+    title: primary.title ?? fallback.title,
+    channel: primary.channel ?? fallback.channel,
+    description: primary.description ?? fallback.description,
+    publishedAt: primary.publishedAt ?? fallback.publishedAt,
+    durationSeconds: primary.durationSeconds ?? fallback.durationSeconds,
+    language: primary.language ?? fallback.language,
+    thumbnailUrl: primary.thumbnailUrl || fallback.thumbnailUrl,
+  };
+}
+
+/** Parses structured transcript JSON returned by Gemini's YouTube fallback. */
+export function parseGeminiYoutubeTranscript(data: unknown): { language: string | null; captions: YoutubeCaptionCue[] } {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return { language: null, captions: [] };
+  const rec = data as Record<string, unknown>;
+  return {
+    language: cleanString(rec.language),
+    captions: normalizeCues(rec.segments),
+  };
 }
 
 /** Parses video metadata and available caption tracks from a YouTube watch page's HTML. */

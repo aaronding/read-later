@@ -102,12 +102,30 @@ export function CheckIcon() {
   );
 }
 
-export function GlobeIcon() {
+export function GlobeIcon({ size = 18 }: { size?: number } = {}) {
   return (
-    <Icon size={18}>
+    <Icon size={size}>
       <circle cx="12" cy="12" r="9" />
       <path d="M3 12h18" />
       <path d="M12 3c2.5 2.6 3.75 5.6 3.75 9s-1.25 6.4-3.75 9c-2.5-2.6-3.75-5.6-3.75-9S9.5 5.6 12 3z" />
+    </Icon>
+  );
+}
+
+export function MailIcon({ size = 16 }: { size?: number } = {}) {
+  return (
+    <Icon size={size}>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M3.5 7l8.5 6 8.5-6" />
+    </Icon>
+  );
+}
+
+export function RefreshIcon({ size = 16 }: { size?: number } = {}) {
+  return (
+    <Icon size={size}>
+      <path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5" />
+      <path d="M20 4v4.5h-4.5" />
     </Icon>
   );
 }

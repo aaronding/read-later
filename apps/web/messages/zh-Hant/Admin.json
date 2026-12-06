@@ -9,7 +9,7 @@
       "weekOf": "{date}當週",
       "user": "使用者",
       "answers": "回答",
-      "answersDetail": "摘要 {summaries, plural, other {# 次}} · 翻譯 {translations, plural, other {# 次}} · 問答 {questions, plural, other {# 次}}",
+      "answersDetail": "摘要 {summaries, plural, other {# 次}} · 翻譯 {translations, plural, other {# 次}} · 問答 {questions, plural, other {# 次}} · 轉錄 {transcriptions, plural, other {# 次}}",
       "tokens": "輸入 / 輸出 Token",
       "cost": "費用",
       "time": "耗時",

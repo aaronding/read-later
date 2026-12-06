@@ -4,11 +4,16 @@ import {
   YOUTUBE_CAPTURE_ID,
   formatTimestamp,
   groupTranscriptParagraphs,
+  mergeYoutubeMeta,
   parseExtensionYoutubeCapture,
+  parseGeminiYoutubeTranscript,
   parseYoutubeCaptionsJson3,
   parseYoutubeCaptionsXml,
+  parseYoutubeOembed,
+  parseYoutubePlayerResponse,
   parseYoutubeWatchHtml,
   pickCaptionTrack,
+  youtubeOembedUrl,
   youtubeVideoId,
   youtubeVideoPage,
 } from "./youtube";
@@ -142,5 +147,65 @@ describe("YouTube caption parsing and transcript formatting", () => {
     });
     expect(extracted.textContent).toContain("Community orchards are coming back");
     expect(extracted.contentHtml).not.toContain("<iframe");
+  });
+
+  it("ignores blocked empty player responses and parses oEmbed and Gemini transcripts", () => {
+    // Datacenter LOGIN_REQUIRED responses carry no videoDetails or captionTracks.
+    expect(
+      parseYoutubePlayerResponse({ playabilityStatus: { status: "LOGIN_REQUIRED", reason: "Sign in to confirm" } }, VID),
+    ).toBeNull();
+
+    expect(youtubeOembedUrl(VID)).toBe(
+      `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${VID}`)}&format=json`,
+    );
+    const oembed = parseYoutubeOembed(
+      { title: "Orchard Talk", author_name: "Urban Nature", thumbnail_url: "https://i.ytimg.com/vi/custom.jpg" },
+      VID,
+    );
+    expect(oembed).toMatchObject({
+      videoId: VID,
+      title: "Orchard Talk",
+      channel: "Urban Nature",
+      thumbnailUrl: "https://i.ytimg.com/vi/custom.jpg",
+    });
+    expect(parseYoutubeOembed({}, VID)).toBeNull();
+
+    const merged = mergeYoutubeMeta(
+      {
+        videoId: VID,
+        title: null,
+        channel: null,
+        description: "Full notes",
+        publishedAt: "2026-09-10",
+        durationSeconds: 300,
+        language: null,
+        thumbnailUrl: "",
+      },
+      oembed,
+    );
+    expect(merged).toMatchObject({
+      title: "Orchard Talk",
+      channel: "Urban Nature",
+      description: "Full notes",
+      durationSeconds: 300,
+      thumbnailUrl: "https://i.ytimg.com/vi/custom.jpg",
+    });
+
+    expect(
+      parseGeminiYoutubeTranscript({
+        language: "en",
+        segments: [
+          { startSec: 12, text: "First paragraph." },
+          { startSec: -1, text: "Invalid timestamp" },
+          { startSec: 58.9, text: "Second   paragraph." },
+        ],
+      }),
+    ).toEqual({
+      language: "en",
+      captions: [
+        { startSec: 12, text: "First paragraph." },
+        { startSec: 58, text: "Second paragraph." },
+      ],
+    });
   });
 });

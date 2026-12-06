@@ -75,8 +75,10 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
     // A heading starts with a capital, as "octobre 2026" otherwise wouldn't.
     return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
   };
-  const cost = (row: Pick<UsageReportRow, "costUsd" | "unpricedAnswers" | "summaries" | "translations" | "questions">) => {
-    const answers = row.summaries + row.translations + row.questions;
+  const cost = (
+    row: Pick<UsageReportRow, "costUsd" | "unpricedAnswers" | "summaries" | "translations" | "questions" | "transcriptions">,
+  ) => {
+    const answers = row.summaries + row.translations + row.questions + row.transcriptions;
     return (
       <>
         {/* With no known price at all, the cost is unknown, not zero. */}
@@ -132,13 +134,24 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
             summaries: sum.summaries + row.summaries,
             translations: sum.translations + row.translations,
             questions: sum.questions + row.questions,
+            transcriptions: sum.transcriptions + row.transcriptions,
             inputTokens: sum.inputTokens + row.inputTokens,
             outputTokens: sum.outputTokens + row.outputTokens,
             costUsd: sum.costUsd + row.costUsd,
             unpricedAnswers: sum.unpricedAnswers + row.unpricedAnswers,
             durationMs: sum.durationMs + row.durationMs,
           }),
-          { summaries: 0, translations: 0, questions: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, unpricedAnswers: 0, durationMs: 0 },
+          {
+            summaries: 0,
+            translations: 0,
+            questions: 0,
+            transcriptions: 0,
+            inputTokens: 0,
+            outputTokens: 0,
+            costUsd: 0,
+            unpricedAnswers: 0,
+            durationMs: 0,
+          },
         );
         const models = modelsByPeriod.get(key) ?? [];
         const providerTotals = new Map<ModelProvider | "other", { costUsd: number; answers: number; unpricedAnswers: number }>();
@@ -146,7 +159,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
           const prev = providerTotals.get(row.provider) ?? { costUsd: 0, answers: 0, unpricedAnswers: 0 };
           providerTotals.set(row.provider, {
             costUsd: prev.costUsd + row.costUsd,
-            answers: prev.answers + row.summaries + row.translations + row.questions,
+            answers: prev.answers + row.summaries + row.translations + row.questions + row.transcriptions,
             unpricedAnswers: prev.unpricedAnswers + row.unpricedAnswers,
           });
         }
@@ -173,12 +186,13 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
                         <div className="muted small">{row.email}</div>
                       </th>
                       <td>
-                        {format.number(row.summaries + row.translations + row.questions)}
+                        {format.number(row.summaries + row.translations + row.questions + row.transcriptions)}
                         <div className="muted small">
                           {t("usage.answersDetail", {
                             summaries: row.summaries,
                             translations: row.translations,
                             questions: row.questions,
+                            transcriptions: row.transcriptions,
                           })}
                         </div>
                       </td>
@@ -197,7 +211,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
                   <tfoot>
                     <tr>
                       <th scope="row">{t("usage.total")}</th>
-                      <td>{format.number(total.summaries + total.translations + total.questions)}</td>
+                      <td>{format.number(total.summaries + total.translations + total.questions + total.transcriptions)}</td>
                       <td>
                         {format.number(total.inputTokens)} / {format.number(total.outputTokens)}
                       </td>
@@ -241,12 +255,13 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
                             <div className="muted small">{providerName(row.provider, t("usage.otherProvider"))}</div>
                           </th>
                           <td>
-                            {format.number(row.summaries + row.translations + row.questions)}
+                            {format.number(row.summaries + row.translations + row.questions + row.transcriptions)}
                             <div className="muted small">
                               {t("usage.answersDetail", {
                                 summaries: row.summaries,
                                 translations: row.translations,
                                 questions: row.questions,
+                                transcriptions: row.transcriptions,
                               })}
                             </div>
                           </td>

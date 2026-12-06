@@ -9,7 +9,7 @@
       "weekOf": "Semaine du {date}",
       "user": "Utilisateur",
       "answers": "Réponses",
-      "answersDetail": "{summaries, plural, one {# résumé} other {# résumés}} · {translations, plural, one {# traduction} other {# traductions}} · {questions, plural, one {# question} other {# questions}}",
+      "answersDetail": "{summaries, plural, one {# résumé} other {# résumés}} · {translations, plural, one {# traduction} other {# traductions}} · {questions, plural, one {# question} other {# questions}} · {transcriptions, plural, one {# transcription} other {# transcriptions}}",
       "tokens": "Jetons en entrée / en sortie",
       "cost": "Coût",
       "time": "Durée",
