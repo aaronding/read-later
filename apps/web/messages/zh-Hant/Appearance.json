@@ -22,7 +22,8 @@
       "midnight": "午夜",
       "dusk": "暮色"
     },
-    "font": "文章和摘要的字型",
+    "articleFont": "文章字型",
+    "summaryFont": "摘要字型",
     "fonts": {
       "classic": "經典",
       "literata": "Literata",

@@ -1,0 +1,1 @@
+ALTER TABLE "user_appearance" ADD COLUMN "summary_font" text;

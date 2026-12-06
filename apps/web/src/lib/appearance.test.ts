@@ -17,8 +17,18 @@ import { contrastRatio } from "./color";
 
 describe("toAppearance", () => {
   it("keeps known choices", () => {
-    const appearance = { theme: "dark", light: "sepia", dark: "black", font: "source-serif" } as const;
+    const appearance = { theme: "dark", light: "sepia", dark: "black", font: "source-serif", summaryFont: "sans" } as const;
     expect(toAppearance(appearance)).toEqual(appearance);
+  });
+
+  it("inherits the article font when summaryFont is omitted", () => {
+    expect(toAppearance({ theme: "dark", light: "sepia", dark: "black", font: "literata" })).toEqual({
+      theme: "dark",
+      light: "sepia",
+      dark: "black",
+      font: "literata",
+      summaryFont: "literata",
+    });
   });
 
   it("falls back to the default when there is nothing to read", () => {
@@ -28,23 +38,24 @@ describe("toAppearance", () => {
   });
 
   it("replaces only the unknown choices, so one that was removed doesn't undo the others", () => {
-    expect(toAppearance({ theme: "light", light: "neon", dark: "black", font: 7 })).toEqual({
+    expect(toAppearance({ theme: "light", light: "neon", dark: "black", font: 7, summaryFont: "atkinson" })).toEqual({
       ...DEFAULT_APPEARANCE,
       theme: "light",
       dark: "black",
+      summaryFont: "atkinson",
     });
   });
 
   it("doesn't take inherited property names for choices", () => {
-    expect(toAppearance({ theme: "constructor", light: "toString", dark: "__proto__", font: "valueOf" })).toEqual(
-      DEFAULT_APPEARANCE,
-    );
+    expect(
+      toAppearance({ theme: "constructor", light: "toString", dark: "__proto__", font: "valueOf", summaryFont: "toString" }),
+    ).toEqual(DEFAULT_APPEARANCE);
   });
 });
 
 describe("themeColors", () => {
   it("follows the device in System, and uses one palette in Light or Dark", () => {
-    const choice = { light: "sepia", dark: "dusk", font: "classic" } as const;
+    const choice = { light: "sepia", dark: "dusk", font: "classic", summaryFont: "sans" } as const;
     expect(themeColors({ ...choice, theme: "system" })).toEqual({ light: "#f4ecd8", dark: "#1c1814" });
     expect(themeColors({ ...choice, theme: "light" })).toEqual({ light: "#f4ecd8", dark: "#f4ecd8" });
     expect(themeColors({ ...choice, theme: "dark" })).toEqual({ light: "#1c1814", dark: "#1c1814" });
@@ -92,10 +103,14 @@ describe("appearanceCss", () => {
   it("has a rule for every palette and font, with the defaults also applying without a choice", () => {
     for (const name of Object.keys(LIGHT_PALETTES)) expect(css).toContain(`[data-light="${name}"]{`);
     for (const name of Object.keys(DARK_PALETTES)) expect(css).toContain(`[data-dark="${name}"]{`);
-    for (const name of Object.keys(READING_FONTS)) expect(css).toContain(`[data-font="${name}"]{`);
+    for (const name of Object.keys(READING_FONTS)) {
+      expect(css).toContain(`[data-font="${name}"]{`);
+      expect(css).toContain(`[data-summary-font="${name}"]{`);
+    }
     expect(css).toContain(`:where(:root),[data-light="${DEFAULT_APPEARANCE.light}"]{`);
     expect(css).toContain(`:where(:root),[data-dark="${DEFAULT_APPEARANCE.dark}"]{`);
     expect(css).toContain(`:where(:root),[data-font="${DEFAULT_APPEARANCE.font}"]{`);
+    expect(css).toContain(`:where(:root),[data-summary-font="${DEFAULT_APPEARANCE.summaryFont}"]{`);
   });
 
   it("uses the light set by default, and the dark set for Dark and for System on a dark device", () => {
@@ -114,11 +129,14 @@ describe("appearanceCss", () => {
 
   it("gives Traditional Chinese text Traditional Chinese fonts, whatever the reading font", () => {
     const rules = css.split("\n").filter((rule) => rule.includes(":lang(zh-Hant)"));
-    expect(rules).toHaveLength(Object.keys(READING_FONTS).length);
+    expect(rules).toHaveLength(Object.keys(READING_FONTS).length * 2);
     const classic = rules.find((rule) => rule.includes(`[data-font="classic"]`))!;
     expect(classic).toContain(":where(:root) :is(:lang(zh-Hant)");
     expect(classic).toContain(`"Songti TC"`);
     expect(classic).not.toContain(`"Songti SC"`);
+    const classicSummary = rules.find((rule) => rule.includes(`[data-summary-font="classic"]`))!;
+    expect(classicSummary).toContain("--font-summary:");
+    expect(classicSummary).toContain(`"Songti TC"`);
   });
 
   it("only uses font variables that src/app/fonts.ts defines", () => {
@@ -134,7 +152,7 @@ describe("appearanceCss", () => {
 describe("appearanceScript", () => {
   it("puts the appearance on <html>", () => {
     const dataset: Record<string, string> = {};
-    const appearance = { theme: "dark", light: "sepia", dark: "black", font: "sans" } as const;
+    const appearance = { theme: "dark", light: "sepia", dark: "black", font: "sans", summaryFont: "literata" } as const;
     new Function("document", appearanceScript(appearance))({ documentElement: { dataset } });
     expect(dataset).toEqual(appearance);
   });

@@ -22,7 +22,8 @@
       "midnight": "Minuit",
       "dusk": "Crépuscule"
     },
-    "font": "Police des articles et des résumés",
+    "articleFont": "Police des articles",
+    "summaryFont": "Police des résumés",
     "fonts": {
       "classic": "Classique",
       "literata": "Literata",

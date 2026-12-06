@@ -22,7 +22,8 @@
       "midnight": "Midnight",
       "dusk": "Dusk"
     },
-    "font": "Font for articles and summaries",
+    "articleFont": "Font for articles",
+    "summaryFont": "Font for summaries",
     "fonts": {
       "classic": "Classic",
       "literata": "Literata",

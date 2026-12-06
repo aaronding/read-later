@@ -48,11 +48,25 @@ export async function updateSettings(db: Db, userId: string, changes: Partial<Se
 /** The user's appearance, or the default until they choose one. */
 export async function getAppearance(db: Db, userId: string): Promise<Appearance> {
   const [row] = await db.select().from(userAppearance).where(eq(userAppearance.userId, userId)).limit(1);
-  return toAppearance(row && { theme: row.theme, light: row.lightPalette, dark: row.darkPalette, font: row.font });
+  return toAppearance(
+    row && {
+      theme: row.theme,
+      light: row.lightPalette,
+      dark: row.darkPalette,
+      font: row.font,
+      summaryFont: row.summaryFont,
+    },
+  );
 }
 
 export async function saveAppearance(db: Db, userId: string, appearance: Appearance): Promise<void> {
-  const values = { theme: appearance.theme, lightPalette: appearance.light, darkPalette: appearance.dark, font: appearance.font };
+  const values = {
+    theme: appearance.theme,
+    lightPalette: appearance.light,
+    darkPalette: appearance.dark,
+    font: appearance.font,
+    summaryFont: appearance.summaryFont,
+  };
   await db
     .insert(userAppearance)
     .values({ userId, ...values })

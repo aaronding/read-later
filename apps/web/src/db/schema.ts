@@ -123,6 +123,8 @@ export const userAppearance = pgTable("user_appearance", {
   lightPalette: text("light_palette").notNull(),
   darkPalette: text("dark_palette").notNull(),
   font: text("font").notNull(),
+  // Null on older rows: falls back to `font` until the reader picks a separate summary font.
+  summaryFont: text("summary_font"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
