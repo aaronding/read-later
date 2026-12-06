@@ -21,6 +21,7 @@
     "delete": "Supprimer",
     "retry": "Réessayer",
     "retrying": "Nouvelle tentative…",
+    "refresh": "Actualiser",
     "tryAgain": "Réessayer",
     "queued": "En file d’attente…",
     "allowanceNearing": "Vous avez utilisé {share, number, percent} de l’allocation IA de ce mois-ci pour les résumés et les traductions. Elle se renouvelle le {date}.",

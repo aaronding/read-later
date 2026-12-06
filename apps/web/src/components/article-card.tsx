@@ -1,33 +1,30 @@
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { archiveAction, favoriteAction } from "@/app/actions";
+import { displayHostname } from "@/lib/favicon";
 import type { ArticleListItem } from "@/lib/library";
 import { articleHref } from "@/lib/reader-origin";
 import { ArticleStatus } from "./article-status";
 import { ArchiveIcon, InboxIcon, StarIcon } from "./icons";
 import { KeptBadge } from "./keep-offline";
 import { LocalDate } from "./local-date";
+import { SiteIcon } from "./site-icon";
 import { SubmitButton } from "./submit-button";
-
-function hostname(url: string) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-}
 
 /** An article in a list. `from` is the list's address, which the reader goes back to. */
 export function ArticleCard({ item, from }: { item: ArticleListItem; from: string }) {
   const t = useTranslations("Common");
-  const title = item.title || hostname(item.url);
+  const title = item.title || displayHostname(item.url);
   return (
     <li className={`card article-card${item.readAt ? "" : " unread"}`}>
       <h2>
         <Link href={articleHref(item.id, from)}>{title}</Link>
       </h2>
       <div className="meta">
-        <span>{item.siteName || hostname(item.url)}</span>
+        <span className="site-name">
+          <SiteIcon url={item.url} />
+          <span>{item.siteName || displayHostname(item.url)}</span>
+        </span>
         {item.readingMinutes ? <span>{t("minRead", { minutes: item.readingMinutes })}</span> : null}
         <span>{t.rich("savedOn", { date: () => <LocalDate value={item.savedAt} /> })}</span>
         {item.previewOnly && <span className="badge warn">{t("previewOnly")}</span>}

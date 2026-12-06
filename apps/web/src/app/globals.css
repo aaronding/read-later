@@ -306,15 +306,44 @@ label.checkbox input {
 
 .page-title {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
   margin-bottom: 12px;
 }
+.page-title-main {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
 .page-title h1 {
   font-size: 1.5rem;
   margin: 0;
+}
+.refresh-button {
+  flex: none;
+  color: var(--muted);
+}
+.refresh-button:hover {
+  color: var(--text);
+}
+.refresh-button svg {
+  flex: none;
+}
+.refresh-button.refreshing svg {
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .refresh-button.refreshing svg {
+    animation: none;
+  }
 }
 
 .muted {
@@ -443,9 +472,33 @@ label.checkbox input {
 .meta {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px 12px;
   color: var(--muted);
   font-size: 0.85rem;
+}
+.site-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.site-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  object-fit: contain;
+  background: rgba(255, 255, 255, 0.92);
+  padding: 1px;
+}
+.site-icon-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
 }
 .tldr {
   margin: 8px 0 0;

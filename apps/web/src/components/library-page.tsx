@@ -11,6 +11,7 @@ import { ArticleCard } from "./article-card";
 import { isBusy } from "./article-status";
 import { AutoRefresh } from "./auto-refresh";
 import { ListHistory } from "./reader-navigation";
+import { RefreshButton } from "./refresh-button";
 import { SearchForm } from "./search-form";
 
 export async function LibraryPage({
@@ -85,19 +86,22 @@ export async function LibraryPage({
       {params.shared === "nolink" && <p className="notice error">{t("notices.sharedNoLink")}</p>}
       {view === "inbox" && !filtered && <AddUrlForm />}
       <div className="page-title">
-        <h1>{query ? t("searchView", { view }) : tCommon(view)}</h1>
-        {filtered && (
-          <span className="muted small">
-            {t.rich("filterSummary", {
-              // Which filters are on, as the message's select expects: q, f, t or a combination.
-              filters: `${query ? "q" : ""}${folder ? "f" : ""}${tag ? "t" : ""}`,
-              query,
-              folder: folder?.name ?? "",
-              tag: tag ?? "",
-              clear: (chunks) => <Link href={`/${view}`}>{chunks}</Link>,
-            })}
-          </span>
-        )}
+        <div className="page-title-main">
+          <h1>{query ? t("searchView", { view }) : tCommon(view)}</h1>
+          {filtered && (
+            <span className="muted small">
+              {t.rich("filterSummary", {
+                // Which filters are on, as the message's select expects: q, f, t or a combination.
+                filters: `${query ? "q" : ""}${folder ? "f" : ""}${tag ? "t" : ""}`,
+                query,
+                folder: folder?.name ?? "",
+                tag: tag ?? "",
+                clear: (chunks) => <Link href={`/${view}`}>{chunks}</Link>,
+              })}
+            </span>
+          )}
+        </div>
+        <RefreshButton />
       </div>
       {(folders.length > 0 || tags.length > 0) && (
         <nav className="filters" aria-label={t("filtersLabel")}>

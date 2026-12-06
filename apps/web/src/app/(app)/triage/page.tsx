@@ -5,10 +5,13 @@ import { triageAction } from "@/app/actions";
 import { ArticleStatus, isBusy } from "@/components/article-status";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ListHistory } from "@/components/reader-navigation";
+import { RefreshButton } from "@/components/refresh-button";
+import { SiteIcon } from "@/components/site-icon";
 import { SubmitButton } from "@/components/submit-button";
 import { SummaryBody } from "@/components/summary-card";
 import { getDb } from "@/db";
 import { requireUser } from "@/lib/auth";
+import { displayHostname } from "@/lib/favicon";
 import { getArticle, shownSummary, triageQueue } from "@/lib/library";
 import { articleHref } from "@/lib/reader-origin";
 
@@ -28,7 +31,10 @@ export default async function TriagePage() {
     return (
       <div className="triage">
         <div className="page-title">
-          <h1>{tCommon("triage")}</h1>
+          <div className="page-title-main">
+            <h1>{tCommon("triage")}</h1>
+          </div>
+          <RefreshButton />
         </div>
         <p className="empty">{t.rich("allCaughtUp", { inbox: (chunks) => <Link href="/inbox">{chunks}</Link> })}</p>
       </div>
@@ -45,12 +51,18 @@ export default async function TriagePage() {
       <AutoRefresh active={isBusy(article.status, chosen?.status ?? null)} />
       <ListHistory />
       <div className="page-title">
-        <h1>{tCommon("triage")}</h1>
-        <span className="muted small">{t("remaining", { remaining })}</span>
+        <div className="page-title-main">
+          <h1>{tCommon("triage")}</h1>
+          <span className="muted small">{t("remaining", { remaining })}</span>
+        </div>
+        <RefreshButton />
       </div>
       <section className="card triage-card">
         <div className="meta">
-          <span>{article.siteName}</span>
+          <span className="site-name">
+            <SiteIcon url={article.url} />
+            <span>{article.siteName || displayHostname(article.url)}</span>
+          </span>
           {article.readingMinutes ? <span>{tCommon("minRead", { minutes: article.readingMinutes })}</span> : null}
           {article.previewOnly && <span className="badge warn">{tCommon("previewOnly")}</span>}
         </div>
