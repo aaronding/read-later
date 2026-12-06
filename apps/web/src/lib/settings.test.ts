@@ -23,9 +23,15 @@ describe("appearance", () => {
   });
 
   it("is saved to the account and replaced by the next choice", async () => {
-    await saveAppearance(db, "user-1", { theme: "dark", light: "sepia", dark: "black", font: "literata" });
-    await saveAppearance(db, "user-1", { theme: "system", light: "sepia", dark: "midnight", font: "literata" });
-    expect(await getAppearance(db, "user-1")).toEqual({ theme: "system", light: "sepia", dark: "midnight", font: "literata" });
+    await saveAppearance(db, "user-1", { theme: "dark", light: "sepia", dark: "black", font: "literata", summaryFont: "sans" });
+    await saveAppearance(db, "user-1", { theme: "system", light: "sepia", dark: "midnight", font: "literata", summaryFont: "atkinson" });
+    expect(await getAppearance(db, "user-1")).toEqual({
+      theme: "system",
+      light: "sepia",
+      dark: "midnight",
+      font: "literata",
+      summaryFont: "atkinson",
+    });
     expect(await db.select().from(userAppearance)).toHaveLength(1);
   });
 
@@ -37,10 +43,16 @@ describe("appearance", () => {
     expect(await db.select().from(userSettings)).toEqual([]);
   });
 
-  it("falls back to the default for a stored choice that no longer exists", async () => {
-    await saveAppearance(db, "user-2", { theme: "light", light: "mist", dark: "dusk", font: "sans" });
-    await db.update(userAppearance).set({ lightPalette: "neon" }).where(eq(userAppearance.userId, "user-2"));
-    expect(await getAppearance(db, "user-2")).toEqual({ theme: "light", light: DEFAULT_APPEARANCE.light, dark: "dusk", font: "sans" });
+  it("falls back to the default for a stored choice that no longer exists, and inherits article font when summary_font is null", async () => {
+    await saveAppearance(db, "user-2", { theme: "light", light: "mist", dark: "dusk", font: "sans", summaryFont: "merriweather" });
+    await db.update(userAppearance).set({ lightPalette: "neon", summaryFont: null }).where(eq(userAppearance.userId, "user-2"));
+    expect(await getAppearance(db, "user-2")).toEqual({
+      theme: "light",
+      light: DEFAULT_APPEARANCE.light,
+      dark: "dusk",
+      font: "sans",
+      summaryFont: "sans",
+    });
   });
 });
 

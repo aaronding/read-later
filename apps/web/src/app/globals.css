@@ -2,10 +2,10 @@
  * ReadSooner: one stylesheet, mobile first.
  *
  * The colors (--bg, --text, --accent and the rest), --shadow and the reading
- * font (--font-read) depend on the reader's appearance choices. They are
- * defined in src/lib/appearance.ts, which the root layout puts in the page.
- * The app itself uses the device's own font (--font-ui); articles and
- * summaries use the reading font.
+ * fonts (--font-read for articles, --font-summary for summaries) depend on
+ * the reader's appearance choices. They are defined in src/lib/appearance.ts,
+ * which the root layout puts in the page. The app itself uses the device's
+ * own font (--font-ui).
  */
 
 :root {
@@ -717,9 +717,9 @@ label.checkbox input {
   gap: 8px;
   flex-wrap: wrap;
 }
-/* Summaries read in the reading font, wherever they are shown in full. */
+/* Summaries read in the summary font, wherever they are shown in full. */
 .summary-body {
-  font-family: var(--font-read);
+  font-family: var(--font-summary);
   font-size: 1.0625rem;
   line-height: 1.6;
 }
@@ -837,7 +837,7 @@ label.checkbox input {
   margin: 0 0 6px;
 }
 .article-qa-answer {
-  font-family: var(--font-read);
+  font-family: var(--font-summary);
   font-size: 1rem;
   line-height: 1.6;
   white-space: pre-wrap;

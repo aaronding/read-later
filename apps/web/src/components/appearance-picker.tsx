@@ -85,7 +85,34 @@ function Swatches<Name extends string>({
   );
 }
 
-/** The theme (System, Light or Dark), the colors for light and for dark, and the reading font. */
+function FontChoices({
+  legend,
+  name,
+  value,
+  onChange,
+}: {
+  legend: string;
+  name: string;
+  value: ReadingFont;
+  onChange: (value: ReadingFont) => void;
+}) {
+  const t = useTranslations("Appearance.fonts");
+  return (
+    <fieldset className="appearance-group">
+      <legend>{legend}</legend>
+      <div className="font-options">
+        {(Object.entries(READING_FONTS) as [ReadingFont, (typeof READING_FONTS)[ReadingFont]][]).map(([key, font]) => (
+          <label key={key} className="font-option">
+            <input type="radio" className="visually-hidden" name={name} value={key} checked={value === key} onChange={() => onChange(key)} />
+            <span style={{ fontFamily: font.family }}>{t(key)}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** The theme (System, Light or Dark), the colors for light and for dark, and the reading fonts. */
 export function AppearancePicker({ saved }: { saved: Appearance }) {
   const t = useTranslations("Appearance");
   const tCommon = useTranslations("Common");
@@ -125,24 +152,8 @@ export function AppearancePicker({ saved }: { saved: Appearance }) {
       </fieldset>
       <Swatches legend={t("lightColors")} name={`${id}-light`} palettes={LIGHT_PALETTES} value={appearance.light} onChange={(light) => change({ light })} />
       <Swatches legend={t("darkColors")} name={`${id}-dark`} palettes={DARK_PALETTES} value={appearance.dark} onChange={(dark) => change({ dark })} />
-      <fieldset className="appearance-group">
-        <legend>{t("font")}</legend>
-        <div className="font-options">
-          {(Object.entries(READING_FONTS) as [ReadingFont, (typeof READING_FONTS)[ReadingFont]][]).map(([key, font]) => (
-            <label key={key} className="font-option">
-              <input
-                type="radio"
-                className="visually-hidden"
-                name={`${id}-font`}
-                value={key}
-                checked={appearance.font === key}
-                onChange={() => change({ font: key })}
-              />
-              <span style={{ fontFamily: font.family }}>{t(`fonts.${key}`)}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <FontChoices legend={t("articleFont")} name={`${id}-font`} value={appearance.font} onChange={(font) => change({ font })} />
+      <FontChoices legend={t("summaryFont")} name={`${id}-summary-font`} value={appearance.summaryFont} onChange={(summaryFont) => change({ summaryFont })} />
       <p className="status error" role="status">
         {failed && (
           <>

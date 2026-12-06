@@ -66,9 +66,16 @@ export interface Appearance {
   light: LightPalette;
   dark: DarkPalette;
   font: ReadingFont;
+  summaryFont: ReadingFont;
 }
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: "system", light: "paper", dark: "graphite", font: "classic" };
+export const DEFAULT_APPEARANCE: Appearance = {
+  theme: "system",
+  light: "paper",
+  dark: "graphite",
+  font: "classic",
+  summaryFont: "classic",
+};
 
 function isKey<T extends object>(record: T, key: unknown): key is Extract<keyof T, string> {
   return typeof key === "string" && Object.hasOwn(record, key);
@@ -77,15 +84,18 @@ function isKey<T extends object>(record: T, key: unknown): key is Extract<keyof 
 /**
  * An appearance from values that were stored or sent, so may be anything.
  * Each one that is unknown or missing falls back to the default, so a choice
- * that no longer exists doesn't undo the others.
+ * that no longer exists doesn't undo the others. When summaryFont is unset
+ * (older rows), it inherits the article font.
  */
 export function toAppearance(values: Partial<Record<keyof Appearance, unknown>> | null | undefined): Appearance {
-  const { theme, light, dark, font } = values ?? {};
+  const { theme, light, dark, font, summaryFont } = values ?? {};
+  const articleFont = isKey(READING_FONTS, font) ? font : DEFAULT_APPEARANCE.font;
   return {
     theme: THEME_MODES.find((mode) => mode === theme) ?? DEFAULT_APPEARANCE.theme,
     light: isKey(LIGHT_PALETTES, light) ? light : DEFAULT_APPEARANCE.light,
     dark: isKey(DARK_PALETTES, dark) ? dark : DEFAULT_APPEARANCE.dark,
-    font: isKey(READING_FONTS, font) ? font : DEFAULT_APPEARANCE.font,
+    font: articleFont,
+    summaryFont: isKey(READING_FONTS, summaryFont) ? summaryFont : articleFont,
   };
 }
 
@@ -189,18 +199,22 @@ function useScheme(scheme: Scheme): string {
  * The style sheet behind the choices. Each palette defines its tokens as
  * `--light-*` or `--dark-*` variables, and the page uses the light set
  * unless the theme is Dark, or System on a device in dark mode. The font
- * sets `--font-read`.
+ * choices set `--font-read` (articles) and `--font-summary` (summaries).
  */
 export function appearanceCss(): string {
   const fonts = Object.fromEntries(Object.entries(READING_FONTS).map(([name, font]) => [name, `--font-read:${font.family}`]));
+  const summaryFonts = Object.fromEntries(
+    Object.entries(READING_FONTS).map(([name, font]) => [name, `--font-summary:${font.family}`]),
+  );
   // The same fonts for Traditional Chinese text, in the interface or in an
   // article, with its own fonts for the Chinese characters. Declared on that
   // text itself, so --font-ui there (globals.css) is the Traditional one too.
-  const traditional = Object.entries(READING_FONTS).map(([name, font]) => {
-    const scopes = [`[data-font="${name}"]`, ...(name === DEFAULT_APPEARANCE.font ? [":where(:root)"] : [])];
-    const selector = scopes.flatMap((scope) => [`${scope}${TRADITIONAL_CHINESE}`, `${scope} ${TRADITIONAL_CHINESE}`]).join(",");
-    return `${selector}{--font-read:${font.family.replace(CJK_SERIF, CJK_SERIF_TRADITIONAL)}}`;
-  });
+  const traditionalFor = (attribute: string, variable: string, fallback: ReadingFont) =>
+    Object.entries(READING_FONTS).map(([name, font]) => {
+      const scopes = [`[data-${attribute}="${name}"]`, ...(name === fallback ? [":where(:root)"] : [])];
+      const selector = scopes.flatMap((scope) => [`${scope}${TRADITIONAL_CHINESE}`, `${scope} ${TRADITIONAL_CHINESE}`]).join(",");
+      return `${selector}{${variable}:${font.family.replace(CJK_SERIF, CJK_SERIF_TRADITIONAL)}}`;
+    });
   return [
     ...paletteRules("light", LIGHT_PALETTES, DEFAULT_APPEARANCE.light),
     ...paletteRules("dark", DARK_PALETTES, DEFAULT_APPEARANCE.dark),
@@ -208,7 +222,9 @@ export function appearanceCss(): string {
     `@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${useScheme("dark")}}}`,
     `:root[data-theme="dark"]{${useScheme("dark")}}`,
     ...choiceRules("font", fonts, DEFAULT_APPEARANCE.font),
-    ...traditional,
+    ...choiceRules("summary-font", summaryFonts, DEFAULT_APPEARANCE.summaryFont),
+    ...traditionalFor("font", "--font-read", DEFAULT_APPEARANCE.font),
+    ...traditionalFor("summary-font", "--font-summary", DEFAULT_APPEARANCE.summaryFont),
   ].join("\n");
 }
 
@@ -219,6 +235,6 @@ export function appearanceCss(): string {
  * under way could undo a change the reader had just made.
  */
 export function appearanceScript(appearance: Appearance): string {
-  const { theme, light, dark, font } = appearance;
-  return `Object.assign(document.documentElement.dataset,${JSON.stringify({ theme, light, dark, font })})`;
+  const { theme, light, dark, font, summaryFont } = appearance;
+  return `Object.assign(document.documentElement.dataset,${JSON.stringify({ theme, light, dark, font, summaryFont })})`;
 }
