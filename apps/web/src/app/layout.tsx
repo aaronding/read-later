@@ -31,6 +31,7 @@ export async function generateViewport(): Promise<Viewport> {
   return {
     width: "device-width",
     initialScale: 1,
+    viewportFit: "cover",
     themeColor: [
       { media: "(prefers-color-scheme: light)", color: colors.light },
       { media: "(prefers-color-scheme: dark)", color: colors.dark },
