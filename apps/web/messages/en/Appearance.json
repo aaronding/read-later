@@ -29,8 +29,14 @@
       "literata": "Literata",
       "source-serif": "Source Serif",
       "merriweather": "Merriweather",
+      "newsreader": "Newsreader",
+      "lora": "Lora",
+      "spectral": "Spectral",
       "sans": "Sans",
-      "atkinson": "Atkinson"
+      "atkinson": "Atkinson",
+      "ibm-plex-sans": "IBM Plex Sans",
+      "inter": "Inter",
+      "lexend": "Lexend"
     },
     "saveFailed": "Couldn’t save this to your account, so it lasts only until the page is reloaded."
   }

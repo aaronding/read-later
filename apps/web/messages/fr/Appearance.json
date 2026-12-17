@@ -29,8 +29,14 @@
       "literata": "Literata",
       "source-serif": "Source Serif",
       "merriweather": "Merriweather",
+      "newsreader": "Newsreader",
+      "lora": "Lora",
+      "spectral": "Spectral",
       "sans": "Sans serif",
-      "atkinson": "Atkinson"
+      "atkinson": "Atkinson",
+      "ibm-plex-sans": "IBM Plex Sans",
+      "inter": "Inter",
+      "lexend": "Lexend"
     },
     "saveFailed": "Impossible d’enregistrer ce choix dans votre compte. Il ne s’appliquera que jusqu’au rechargement de la page."
   }

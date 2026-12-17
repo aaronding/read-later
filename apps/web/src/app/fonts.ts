@@ -1,4 +1,15 @@
-import { Atkinson_Hyperlegible, Literata, Merriweather, Source_Serif_4 } from "next/font/google";
+import {
+  Atkinson_Hyperlegible,
+  IBM_Plex_Sans,
+  Inter,
+  Lexend,
+  Literata,
+  Lora,
+  Merriweather,
+  Newsreader,
+  Source_Serif_4,
+  Spectral,
+} from "next/font/google";
 
 // The reading fonts that devices don't have (see READING_FONTS in
 // lib/appearance.ts). next/font downloads them from Google Fonts when the app
@@ -28,6 +39,29 @@ const merriweather = Merriweather({
   variable: "--font-merriweather",
 });
 
+const newsreader = Newsreader({
+  subsets: ["latin"],
+  style: ["normal", "italic"],
+  axes: ["opsz"],
+  preload: false,
+  variable: "--font-newsreader",
+});
+
+const lora = Lora({
+  subsets: ["latin"],
+  style: ["normal", "italic"],
+  preload: false,
+  variable: "--font-lora",
+});
+
+const spectral = Spectral({
+  subsets: ["latin"],
+  weight: ["400", "600", "700"],
+  style: ["normal", "italic"],
+  preload: false,
+  variable: "--font-spectral",
+});
+
 // Not a variable font: regular and bold are the weights articles use.
 const atkinson = Atkinson_Hyperlegible({
   subsets: ["latin"],
@@ -37,5 +71,38 @@ const atkinson = Atkinson_Hyperlegible({
   variable: "--font-atkinson",
 });
 
+const ibmPlexSans = IBM_Plex_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  style: ["normal", "italic"],
+  preload: false,
+  variable: "--font-ibm-plex-sans",
+});
+
+const inter = Inter({
+  subsets: ["latin"],
+  preload: false,
+  variable: "--font-inter",
+});
+
+const lexend = Lexend({
+  subsets: ["latin"],
+  preload: false,
+  variable: "--font-lexend",
+});
+
 /** Class names that define the fonts' CSS variables, for <html>. */
-export const fontVariables = [literata, sourceSerif, merriweather, atkinson].map((font) => font.variable).join(" ");
+export const fontVariables = [
+  literata,
+  sourceSerif,
+  merriweather,
+  newsreader,
+  lora,
+  spectral,
+  atkinson,
+  ibmPlexSans,
+  inter,
+  lexend,
+]
+  .map((font) => font.variable)
+  .join(" ");

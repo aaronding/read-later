@@ -2147,7 +2147,7 @@ textarea {
 .wb-context,
 .wb-second-note,
 .wb-note-body {
-  font-family: var(--font-summary);
+  font-family: var(--font-read);
 }
 .wb-meaning-line {
   margin: 6px 0 8px;

@@ -29,8 +29,14 @@
       "literata": "Literata",
       "source-serif": "Source Serif",
       "merriweather": "Merriweather",
+      "newsreader": "Newsreader",
+      "lora": "Lora",
+      "spectral": "Spectral",
       "sans": "无衬线",
-      "atkinson": "Atkinson"
+      "atkinson": "Atkinson",
+      "ibm-plex-sans": "IBM Plex Sans",
+      "inter": "Inter",
+      "lexend": "Lexend"
     },
     "saveFailed": "无法将此设置保存到你的账号，重新加载页面后就会失效。"
   }
