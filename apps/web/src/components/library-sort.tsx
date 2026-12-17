@@ -2,6 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import type { LibrarySortOrder, LibraryView } from "@/lib/library";
+import { SortMenu } from "./sort-menu";
+
+const OPTIONS = [
+  { value: "newest", label: "Newest" },
+  { value: "oldest", label: "Oldest" },
+  { value: "title", label: "Title A–Z" },
+] as const;
 
 export function LibrarySort({
   view,
@@ -14,22 +21,17 @@ export function LibrarySort({
 }) {
   const router = useRouter();
   return (
-    <select
-      className="wb-sort"
-      aria-label="Sort articles"
+    <SortMenu
+      label="Sort articles"
       value={sort}
-      onChange={(e) => {
-        const next = e.target.value as LibrarySortOrder;
+      options={OPTIONS}
+      onChange={(next) => {
         const params = new URLSearchParams(keep);
         if (next === "newest") params.delete("sort");
         else params.set("sort", next);
         const qs = params.toString();
         router.push(`/${view}${qs ? `?${qs}` : ""}`);
       }}
-    >
-      <option value="newest">Newest</option>
-      <option value="oldest">Oldest</option>
-      <option value="title">Title A–Z</option>
-    </select>
+    />
   );
 }

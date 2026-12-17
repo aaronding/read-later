@@ -131,16 +131,7 @@ export function ReaderSelectionBubble({ prefs }: { prefs: WordbookPrefs }) {
         setSelection(null);
         return;
       }
-      // On touch tablets (e.g. iPad), place below the selection (with clearance for the drag handle)
-      // so it avoids iPadOS's "Copy | Look Up" bar above; flip above only near the bottom edge.
-      const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
-      let top: number;
-      if (isCoarsePointer && window.innerWidth > 640) {
-        const below = rect.bottom + 18;
-        top = below + 48 <= window.innerHeight ? below : Math.max(12, rect.top - 54);
-      } else {
-        top = Math.max(12, rect.top - 50);
-      }
+      const top = Math.max(12, rect.top - 50);
       const left = Math.min(Math.max(rect.left + rect.width / 2, 110), window.innerWidth - 110);
       const source = detectArticleSource(host, pathname);
       setSelection({

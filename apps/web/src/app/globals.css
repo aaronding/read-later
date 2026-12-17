@@ -2341,11 +2341,15 @@ textarea {
   font-size: 1.15rem;
 }
 
-/* Dock near the top edge on phones so it clears both OS selection menus and Android/Samsung bottom bars. */
 @media (max-width: 640px) {
   .wb-controls-right {
     max-width: none;
   }
+}
+
+/* Dock near the top edge on all touch devices (iPhone, iPad, Android) so it never collides with
+   inconsistent iPadOS/iOS callout bars or Android bottom bars. */
+@media (max-width: 640px), (pointer: coarse) {
   .reader-bubble {
     top: max(12px, env(safe-area-inset-top)) !important;
     bottom: auto;
@@ -2515,6 +2519,68 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+.wb-card-footer .button svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+/* Custom sort popover menu (replaces native <select> in Read & Words toolbars) */
+.sort-menu {
+  position: relative;
+  display: inline-flex;
+}
+.sort-menu-trigger {
+  gap: 5px;
+}
+.sort-menu-chevron {
+  color: var(--muted);
+}
+.sort-menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  min-width: 168px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+}
+.sort-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.88rem;
+  text-align: left;
+  white-space: nowrap;
+}
+.sort-menu-item:hover {
+  background: var(--surface-2);
+}
+.sort-menu-item.active {
+  color: var(--accent);
+  font-weight: 600;
+}
+.sort-menu-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--accent);
+}
+.sort-menu-check svg {
+  width: 15px;
+  height: 15px;
 }
 @media (max-width: 640px) {
   .wb-card-footer {
