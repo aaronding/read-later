@@ -91,7 +91,7 @@ button {
   gap: 0.4em;
   min-height: 40px;
   padding: 0.45em 1em;
-  border-radius: 999px;
+  border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
@@ -150,7 +150,7 @@ select {
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 8px;
   padding: 0.5em 0.75em;
   min-height: 40px;
   width: 100%;
@@ -181,10 +181,11 @@ label.checkbox input {
 }
 
 .topbar {
+  --topbar-h: 97px;
   position: sticky;
   top: 0;
-  z-index: 10;
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  z-index: 15;
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
   margin: 0 -16px 20px;
@@ -195,7 +196,8 @@ label.checkbox input {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  height: 36px;
 }
 
 .brand {
@@ -243,10 +245,34 @@ label.checkbox input {
   flex: 0 1 280px;
 }
 
-/* Shows "Aa" in the reading font, so the button previews the choice. */
+/* Top-bar icon buttons (Search, Aa, Settings): unified borderless ghost style */
+.appearance-button,
+.mobile-search-button,
+.settings-icon-button {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 8px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.appearance-button:hover,
+.mobile-search-button:hover,
+.settings-icon-button:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.appearance-button[aria-expanded="true"],
+.mobile-search-button.active,
+.settings-icon-button.active {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+}
 .appearance-button {
-  min-width: 40px;
-  padding-inline: 0.6em;
   font-family: var(--font-read);
   font-size: 1.05rem;
 }
@@ -259,10 +285,12 @@ label.checkbox input {
 
 .tabs {
   display: flex;
+  align-items: stretch;
   gap: 4px;
   overflow-x: auto;
   scrollbar-width: none;
   margin-top: 8px;
+  height: 42px;
 }
 .tabs a {
   display: inline-flex;
@@ -289,6 +317,9 @@ label.checkbox input {
 }
 
 @media (max-width: 640px) {
+  .topbar {
+    position: static;
+  }
   .topbar .search {
     display: none;
   }
@@ -301,11 +332,9 @@ label.checkbox input {
     font-size: 0.9rem;
   }
 }
-/* Mobile search icon button & topbar overlay */
+/* Topbar search icon button & expandable overlay (desktop + mobile) */
 .mobile-search-button {
-  display: none;
-  min-width: 40px;
-  padding-inline: 0.55em;
+  display: inline-flex;
 }
 .mobile-search-button.active {
   background: var(--accent-soft);
@@ -313,25 +342,16 @@ label.checkbox input {
   color: var(--accent);
 }
 .mobile-search-overlay {
-  display: none;
+  position: absolute;
+  inset: -4px 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg);
 }
-
-@media (max-width: 640px) {
-  .mobile-search-button {
-    display: inline-flex;
-  }
-  .mobile-search-overlay {
-    position: absolute;
-    inset: -4px 0;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    background: var(--bg);
-  }
-  .mobile-search-form {
-    flex: 1;
-  }
+.mobile-search-form {
+  flex: 1;
 }
 
 .page-title {
@@ -411,18 +431,33 @@ label.checkbox input {
   accent-color: var(--accent);
 }
 
-/* ---------- Add URL ---------- */
+/* ---------- Add URL & Sticky Capture Bar ---------- */
 
+.sticky-capture {
+  position: sticky;
+  top: 97px;
+  z-index: 9;
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  backdrop-filter: blur(8px);
+  margin: -12px -16px 14px;
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+@media (max-width: 640px) {
+  .sticky-capture {
+    top: 0;
+  }
+}
 .add-url {
   display: flex;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 0;
 }
 .add-url input {
   flex: 1;
 }
 .form-message {
-  margin: -6px 0 12px;
+  margin: 8px 0 0;
   font-size: 0.9rem;
 }
 .form-message:empty {
@@ -2106,6 +2141,14 @@ textarea {
   padding: 0.15em 0.45em;
   font-size: 0.9rem;
 }
+.wb-meaning-line,
+.wb-meaning,
+.wb-examples,
+.wb-context,
+.wb-second-note,
+.wb-note-body {
+  font-family: var(--font-summary);
+}
 .wb-meaning-line {
   margin: 6px 0 8px;
   font-size: 0.95rem;
@@ -2127,6 +2170,12 @@ textarea {
   border-top: 1px solid var(--border);
   display: grid;
   gap: 12px;
+}
+.wb-second-lang-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
 }
 .wb-second-note {
   margin: 0;
@@ -2294,11 +2343,11 @@ textarea {
   .wb-controls-right {
     max-width: none;
   }
-  /* Dock above bottom edge on phones so it doesn't collide with OS Copy/Look Up menus. */
+  /* Dock near the top edge on phones so it avoids both the OS selection menu and Android/Samsung bottom bars. */
   .reader-bubble {
-    top: auto !important;
+    top: max(12px, env(safe-area-inset-top)) !important;
+    bottom: auto;
     left: 50% !important;
-    bottom: max(18px, env(safe-area-inset-bottom));
     padding: 6px;
   }
   .reader-bubble-btn {
@@ -2308,14 +2357,6 @@ textarea {
 }
 
 /* Context-aware topbar settings gear */
-.settings-icon-button {
-  min-width: 40px;
-  padding-inline: 0.55em;
-}
-.settings-icon-button.words-mode {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-  color: var(--accent);
-}
 .settings-icon-button.active {
   background: var(--accent-soft);
   border-color: var(--accent);
@@ -2324,18 +2365,20 @@ textarea {
 /* Pronunciation display (IPA + respelling) */
 .wb-phonetic {
   display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
   font-size: 0.85rem;
   color: var(--muted);
-  margin-left: 4px;
 }
 .wb-ipa {
   font-family: var(--font-mono);
   font-size: 0.82rem;
+  white-space: nowrap;
 }
 .wb-respell {
   font-style: italic;
+  white-space: nowrap;
 }
 
 /* Words settings page */
@@ -2451,13 +2494,13 @@ textarea {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 4px;
 }
 .wb-card-footer {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px 14px;
+  gap: 8px 10px;
   padding-top: 2px;
 }
 .wb-footer-sep {
