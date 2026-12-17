@@ -101,6 +101,7 @@ export function WordbookView({
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
   const [savingNoteId, setSavingNoteId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [openFollowUpId, setOpenFollowUpId] = useState<string | null>(null);
   const [askingFollowUpId, setAskingFollowUpId] = useState<string | null>(null);
@@ -217,6 +218,7 @@ export function WordbookView({
 
   async function deleteWord(id: string) {
     const previous = words;
+    setConfirmDeleteId(null);
     setWords((prev) => prev.filter((w) => w.id !== id));
     if (expandedId === id) setExpandedId(null);
     const res = await fetch(`/api/words/${id}`, { method: "DELETE" });
@@ -812,7 +814,7 @@ export function WordbookView({
                       </form>
                     )}
 
-                    {/* Compact footer: unified ghost buttons with icons, 1 row on desktop, 2 rows on mobile */}
+                    {/* Compact footer: 1 row on both desktop and mobile (icon-only on phones) */}
                     <div className="wb-card-footer">
                       {((!word.note && editingNoteId !== word.id) || openFollowUpId !== word.id) && (
                         <>
@@ -821,20 +823,24 @@ export function WordbookView({
                               <button
                                 type="button"
                                 className="button small ghost"
+                                aria-label="Add note"
+                                title="Add note"
                                 onClick={() => startEditNote(word)}
                               >
                                 <NoteIcon />
-                                Add note
+                                <span className="wb-action-label">Add note</span>
                               </button>
                             )}
                             {openFollowUpId !== word.id && (
                               <button
                                 type="button"
                                 className="button small ghost"
+                                aria-label="Ask follow-up"
+                                title="Ask follow-up"
                                 onClick={() => setOpenFollowUpId(word.id)}
                               >
                                 <FollowUpIcon />
-                                Ask follow-up
+                                <span className="wb-action-label">Ask follow-up</span>
                               </button>
                             )}
                           </div>
@@ -845,19 +851,45 @@ export function WordbookView({
                         <button
                           type="button"
                           className="button small ghost"
+                          aria-label={word.status === "learning" ? "Mark known" : "Move to learning"}
+                          title={word.status === "learning" ? "Mark known" : "Move to learning"}
                           onClick={() => void toggleStatus(word)}
                         >
                           <KnownIcon known={word.status === "known"} />
-                          {word.status === "learning" ? "Mark known" : "Move to learning"}
+                          <span className="wb-action-label">
+                            {word.status === "learning" ? "Mark known" : "Move to learning"}
+                          </span>
                         </button>
-                        <button
-                          type="button"
-                          className="button small ghost danger"
-                          onClick={() => void deleteWord(word.id)}
-                        >
-                          <TrashIcon />
-                          Delete
-                        </button>
+                        {confirmDeleteId === word.id ? (
+                          <span className="wb-delete-confirm">
+                            <span className="muted small">Delete?</span>
+                            <button
+                              type="button"
+                              className="button small ghost danger"
+                              onClick={() => void deleteWord(word.id)}
+                            >
+                              Yes
+                            </button>
+                            <button
+                              type="button"
+                              className="button small ghost"
+                              onClick={() => setConfirmDeleteId(null)}
+                            >
+                              Cancel
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="button small ghost danger"
+                            aria-label="Delete word"
+                            title="Delete"
+                            onClick={() => setConfirmDeleteId(word.id)}
+                          >
+                            <TrashIcon />
+                            <span className="wb-action-label">Delete</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
