@@ -422,6 +422,7 @@ const YOUTUBE_TRANSCRIBE_MAX_TOKENS = 32_768;
 
 export interface YoutubeTranscriptionRequest {
   videoUrl: string;
+  model?: SummaryModel;
   /** Fall back to the AUDIO layer when TRANSCRIPT returns empty (caller should bound by duration). */
   allowAudioFallback?: boolean;
   onAnswer: (usage: ModelUsage) => Promise<void>;
@@ -434,6 +435,7 @@ export interface YoutubeTranscriptionResult {
 
 async function runYoutubeLayer(
   videoUrl: string,
+  model: SummaryModel,
   layer: VideoMetadataContentLayer,
   onAnswer: (usage: ModelUsage) => Promise<void>,
 ): Promise<YoutubeTranscriptionResult | null> {
@@ -441,7 +443,7 @@ async function runYoutubeLayer(
   const signal = AbortSignal.timeout(YOUTUBE_TRANSCRIBE_TIMEOUT_MS);
   const effort: Effort = "low";
 
-  let servedModel: string = YOUTUBE_TRANSCRIBE_MODEL;
+  let servedModel: string = model;
   let lastUsage: GenerateContentResponseUsageMetadata | undefined;
   let promptBlockReason: string | null = null;
   let finishReason: string | null = null;
@@ -449,7 +451,7 @@ async function runYoutubeLayer(
 
   try {
     const stream = await getGeminiClient().models.generateContentStream({
-      model: YOUTUBE_TRANSCRIBE_MODEL,
+      model,
       contents: [
         {
           role: "user",
@@ -481,7 +483,7 @@ async function runYoutubeLayer(
   } catch (error) {
     if (lastUsage) {
       await onAnswer(
-        geminiUsageOf(YOUTUBE_TRANSCRIBE_MODEL, servedModel, effort, started, finishReason ?? promptBlockReason, lastUsage),
+        geminiUsageOf(model, servedModel, effort, started, finishReason ?? promptBlockReason, lastUsage),
       );
     }
     console.warn(`Gemini YouTube ${layer} fallback failed:`, error instanceof Error ? error.message : String(error));
@@ -489,7 +491,7 @@ async function runYoutubeLayer(
   }
 
   const stopReason = finishReason ?? promptBlockReason;
-  await onAnswer(geminiUsageOf(YOUTUBE_TRANSCRIBE_MODEL, servedModel, effort, started, stopReason, lastUsage));
+  await onAnswer(geminiUsageOf(model, servedModel, effort, started, stopReason, lastUsage));
 
   if (promptBlockReason && promptBlockReason !== BlockedReason.BLOCKED_REASON_UNSPECIFIED) return null;
   if (finishReason && DECLINED_FINISH_REASONS.has(finishReason)) return null;
@@ -511,13 +513,14 @@ async function runYoutubeLayer(
  */
 export async function transcribeYoutubeWithGemini({
   videoUrl,
+  model = YOUTUBE_TRANSCRIBE_MODEL,
   allowAudioFallback = false,
   onAnswer,
 }: YoutubeTranscriptionRequest): Promise<YoutubeTranscriptionResult | null> {
   if (!geminiClient && !process.env.GEMINI_API_KEY?.trim()) return null;
 
-  const fromTranscript = await runYoutubeLayer(videoUrl, VideoMetadataContentLayer.TRANSCRIPT, onAnswer);
+  const fromTranscript = await runYoutubeLayer(videoUrl, model, VideoMetadataContentLayer.TRANSCRIPT, onAnswer);
   if (fromTranscript) return fromTranscript;
   if (!allowAudioFallback) return null;
-  return runYoutubeLayer(videoUrl, VideoMetadataContentLayer.AUDIO, onAnswer);
+  return runYoutubeLayer(videoUrl, model, VideoMetadataContentLayer.AUDIO, onAnswer);
 }

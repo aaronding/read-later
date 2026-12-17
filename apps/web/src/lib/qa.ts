@@ -1,10 +1,11 @@
 import { and, asc, eq } from "drizzle-orm";
 import { envInt, isEmailAdmin } from "@/config/env";
-import { qaModel, type SummaryModel } from "@/config/models";
+import type { SummaryModel } from "@/config/models";
 import type { Db } from "@/db";
 import { articleQuestions, articles, type Article, type ArticleQuestion } from "@/db/schema";
 import { getAllowance } from "@/lib/allowance";
 import { errorMessage } from "@/lib/error-message";
+import { getSettings } from "@/lib/settings";
 import { prepareArticleText } from "@/lib/summarize/prompt";
 import { MAX_QA_QUESTION_CHARS, QA_SYSTEM_PROMPT, buildQaMessages } from "@/lib/summarize/qa-prompt";
 import { QA_FAILURES, SummaryError, maxInputChars } from "@/lib/summarize/shared";
@@ -93,9 +94,10 @@ export async function preflightArticleQuestion(
     };
   }
 
-  const [allowance, history] = await Promise.all([
+  const [allowance, history, settings] = await Promise.all([
     getAllowance(db, userId),
     listArticleQuestions(db, userId, articleId),
+    getSettings(db, userId),
   ]);
   if (allowance.reached) {
     return {
@@ -115,7 +117,7 @@ export async function preflightArticleQuestion(
   return {
     ok: true,
     question,
-    data: { article, history, model: qaModel() },
+    data: { article, history, model: settings.qaModel },
   };
 }
 

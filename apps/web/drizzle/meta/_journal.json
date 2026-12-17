@@ -92,6 +92,27 @@
       "when": 1796531141863,
       "tag": "0012_summary_font",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797446400000,
+      "tag": "0013_wordbook",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797474000000,
+      "tag": "0014_ai_feature_models",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797474600000,
+      "tag": "0015_youtube_model",
+      "breakpoints": true
     }
   ]
 }

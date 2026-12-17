@@ -5,10 +5,12 @@
     "languageAutomatic": "Automatic (your browser’s language)",
     "languageHelp": "Summaries are written in each article’s own language, whatever you choose here.",
     "summaries": {
-      "heading": "Summaries",
-      "defaultModel": "Default model",
-      "comparisonMode": "<strong>Comparison mode:</strong> summarize every new save with {count, number} models, to compare them on each article’s Compare page. Costs about {count, number} times as much.",
-      "comparisonModelsLabel": "Models to compare (always includes the default model)",
+      "heading": "AI models",
+      "defaultModel": "Summaries",
+      "translationModel": "Summary translations",
+      "qaModel": "Ask this article",
+      "wordbookModel": "Wordbook",
+      "youtubeModel": "YouTube transcripts (Gemini only)",
       "allowance": "This month you’ve used {share, number, percent} of your AI allowance for summaries and translations. It renews on {date}.",
       "allowanceModels": "Haiku uses less of it for each summary, and Opus more."
     },

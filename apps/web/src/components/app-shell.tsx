@@ -1,14 +1,19 @@
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { APP_NAME } from "@/config/app";
+import { getDb } from "@/db";
 import { DEFAULT_LOCALE, isLocale } from "@/i18n/locales";
 import { isAdmin, type SessionUser } from "@/lib/auth";
 import { getSavedAppearance } from "@/lib/saved-appearance";
+import { getWordbookSettings } from "@/lib/wordbook";
 import { AppearanceMenu } from "./appearance-menu";
 import { Logo } from "./logo";
+import { MobileSearchToggle } from "./mobile-search-toggle";
 import { NavTabs } from "./nav-tabs";
 import { OfflineSupport } from "./offline-support";
+import { ReaderSelectionBubble } from "./reader-selection-bubble";
 import { SearchForm } from "./search-form";
+import { SettingsButton } from "./settings-button";
 import { VisitorPreferences } from "./visitor-preferences";
 
 /** When the copyright line starts. */
@@ -31,7 +36,10 @@ export async function SiteFooter() {
 
 /** The signed-in app's header, tabs and footer around a page. */
 export async function AppShell({ user, children }: { user: SessionUser; children: React.ReactNode }) {
-  const appearance = await getSavedAppearance();
+  const [appearance, wordbookPrefs] = await Promise.all([
+    getSavedAppearance(),
+    getWordbookSettings(getDb(), user.id),
+  ]);
   return (
     <div className="shell">
       <header className="topbar">
@@ -43,12 +51,15 @@ export async function AppShell({ user, children }: { user: SessionUser; children
           <div className="search">
             <SearchForm />
           </div>
+          <MobileSearchToggle />
           <AppearanceMenu saved={appearance} />
+          <SettingsButton />
         </div>
         <NavTabs admin={isAdmin(user)} />
       </header>
       <main>{children}</main>
       <SiteFooter />
+      <ReaderSelectionBubble prefs={wordbookPrefs} />
       <OfflineSupport userId={user.id} email={user.email} />
     </div>
   );

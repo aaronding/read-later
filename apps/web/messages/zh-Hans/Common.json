@@ -1,11 +1,14 @@
 {
   "Common": {
     "tagline": "保存文章以便稍后阅读，附带简洁的正文副本和 AI 摘要。",
+    "articles": "阅读",
     "inbox": "收件箱",
     "favorites": "收藏",
     "archive": "归档",
+    "words": "生词本",
     "triage": "整理",
     "settings": "设置",
+    "admin": "管理",
     "usage": "用量",
     "archiveAction": "归档",
     "moveToInbox": "移回收件箱",

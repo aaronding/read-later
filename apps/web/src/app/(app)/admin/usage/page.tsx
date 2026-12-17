@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
+import { LocalDate } from "@/components/local-date";
 import { formatCost, formatDuration } from "@/components/summary-card";
 import { PROVIDER_LABELS, modelLabel, type ModelProvider } from "@/config/models";
 import { getDb } from "@/db";
 import { monthlyLimitUsd } from "@/lib/allowance";
 import { getCurrentUser, isAdmin, requireAdmin } from "@/lib/auth";
+import { listFeedback } from "@/lib/feedback";
 import {
   USAGE_PERIODS,
   databaseSizeBytes,
@@ -49,10 +51,11 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
   const { period: asked } = await searchParams;
   const period: UsagePeriod = isUsagePeriod(asked) ? asked : "month";
   const db = getDb();
-  const [rows, modelRows, dbBytes, t, tSummary, format, locale] = await Promise.all([
+  const [rows, modelRows, dbBytes, feedbackRows, t, tSummary, format, locale] = await Promise.all([
     usageReport(db, period),
     modelUsageReport(db, period),
     databaseSizeBytes(db),
+    listFeedback(db),
     getTranslations("Admin"),
     getTranslations("Summary"),
     getFormatter(),
@@ -280,6 +283,28 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
           </section>
         );
       })}
+
+      <section id="feedback" className="admin-feedback-section" aria-labelledby="feedback-heading">
+        <div className="page-title">
+          <h2 id="feedback-heading">{t("feedback.title")}</h2>
+        </div>
+        <p className="muted">{t("feedback.intro")}</p>
+        {feedbackRows.length === 0 && <p className="muted">{t("feedback.empty")}</p>}
+        {feedbackRows.map((row) => (
+          <section key={row.id} className="card feedback-item">
+            <p className="meta">
+              <span>
+                {t.rich("feedback.from", {
+                  name: row.name,
+                  email: () => <a href={`mailto:${row.email}`}>{row.email}</a>,
+                })}
+              </span>
+              <LocalDate value={row.createdAt} />
+            </p>
+            <p className="feedback-message">{row.message}</p>
+          </section>
+        ))}
+      </section>
     </div>
   );
 }

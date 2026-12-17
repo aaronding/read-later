@@ -105,9 +105,11 @@ export const userSettings = pgTable("user_settings", {
     .references(() => users.id, { onDelete: "cascade" }),
   // Null until chosen in Settings: then DEFAULT_SUMMARY_MODEL applies.
   defaultModel: text("default_model"),
-  comparisonMode: boolean("comparison_mode").notNull().default(false),
-  // Which models comparison mode runs; null means all available models.
-  comparisonModels: jsonb("comparison_models").$type<string[]>(),
+  // Per-feature models; null falls back to defaultModel (translation) or qaModel() (qa/wordbook).
+  translationModel: text("translation_model"),
+  qaModel: text("qa_model"),
+  wordbookModel: text("wordbook_model"),
+  youtubeModel: text("youtube_model"),
   // The interface language (en, fr, zh-Hans, zh-Hant), or null to follow the browser.
   locale: text("locale"),
   createdAt: createdAt(),
@@ -492,6 +494,63 @@ export const feedback = pgTable(
   (t) => [index("feedback_user_created_idx").on(t.userId, t.createdAt), index("feedback_created_idx").on(t.createdAt)],
 );
 
+// Per-user Wordbook preferences (second language, pronunciation, reader auto-save).
+export const userWordbookSettings = pgTable("user_wordbook_settings", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  secondLangEnabled: boolean("second_lang_enabled").notNull().default(true),
+  secondLang: text("second_lang").notNull().default("zh-Hans"),
+  accent: text("accent").notNull().default("en-US"),
+  phoneticFormat: text("phonetic_format").notNull().default("both"),
+  autoSaveOnDefine: boolean("auto_save_on_define").notNull().default(false),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export type WordStatus = "learning" | "known";
+
+// Saved words and expressions in the user's Wordbook, optionally linked back to
+// the article where they were encountered.
+export const wordbookEntries = pgTable(
+  "wordbook_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    term: text("term").notNull(),
+    normalizedTerm: text("normalized_term").notNull(),
+    ipaUs: text("ipa_us"),
+    ipaUk: text("ipa_uk"),
+    respelling: text("respelling"),
+    register: text("register"),
+    meaning: text("meaning").notNull(),
+    secondLangGloss: text("second_lang_gloss"),
+    secondLangNote: text("second_lang_note"),
+    secondLang: text("second_lang"),
+    examples: jsonb("examples").$type<string[]>().notNull().default([]),
+    contextSentence: text("context_sentence"),
+    articleId: uuid("article_id").references(() => articles.id, { onDelete: "set null" }),
+    sourceTitle: text("source_title"),
+    sourceUrl: text("source_url"),
+    contrast: text("contrast"),
+    collocations: jsonb("collocations").$type<string[]>().notNull().default([]),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    status: text("status").$type<WordStatus>().notNull().default("learning"),
+    lookupCount: integer("lookup_count").notNull().default(1),
+    note: text("note").notNull().default(""),
+    lastReviewedAt: timestamp("last_reviewed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("wordbook_entries_user_term_idx").on(t.userId, t.normalizedTerm),
+    index("wordbook_entries_user_updated_idx").on(t.userId, t.updatedAt.desc()),
+    index("wordbook_entries_article_id_idx").on(t.articleId),
+  ],
+);
+
 export type Article = typeof articles.$inferSelect;
 export type Summary = typeof summaries.$inferSelect;
 export type SummaryTranslation = typeof summaryTranslations.$inferSelect;
@@ -501,3 +560,5 @@ export type Job = typeof jobs.$inferSelect;
 export type ApiToken = typeof apiTokens.$inferSelect;
 export type InboxAddress = typeof inboxAddresses.$inferSelect;
 export type UserSettings = typeof userSettings.$inferSelect;
+export type UserWordbookSettings = typeof userWordbookSettings.$inferSelect;
+export type WordbookEntry = typeof wordbookEntries.$inferSelect;

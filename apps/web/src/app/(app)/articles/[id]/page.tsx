@@ -16,7 +16,7 @@ import { SiteIcon } from "@/components/site-icon";
 import { SummaryCard } from "@/components/summary-card";
 import { SuggestedTags } from "@/components/suggested-tags";
 import { SummaryTranslations } from "@/components/summary-translations";
-import { modelLabel, qaModel } from "@/config/models";
+import { modelLabel } from "@/config/models";
 import { getDb } from "@/db";
 import { storedMessageText } from "@/i18n/stored-message";
 import { getAllowance } from "@/lib/allowance";
@@ -26,6 +26,7 @@ import { listFolders } from "@/lib/folders";
 import { getArticle, shownSummary } from "@/lib/library";
 import { listArticleQuestions, qaLimitForUser } from "@/lib/qa";
 import { readerBack } from "@/lib/reader-origin";
+import { getSettings } from "@/lib/settings";
 import { listTranslations, translationRunsLeft } from "@/lib/translations";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -44,10 +45,11 @@ export default async function ReaderPage({ params, searchParams }: Props) {
   const user = await requireUser(`/articles/${id}`);
   const admin = isAdmin(user);
   const db = getDb();
-  const [found, folders, questions] = await Promise.all([
+  const [found, folders, questions, settings] = await Promise.all([
     loadArticle(user.id, id),
     listFolders(db, user.id),
     listArticleQuestions(db, user.id, id),
+    getSettings(db, user.id),
   ]);
   if (!found) notFound();
   const { article } = found;
@@ -166,7 +168,7 @@ export default async function ReaderPage({ params, searchParams }: Props) {
                 }
               : {}),
           }))}
-          qaModelName={modelLabel(qaModel())}
+          qaModelName={modelLabel(settings.qaModel)}
           limit={qaLimitForUser(user.email)}
           paused={allowance.reached}
           admin={admin}

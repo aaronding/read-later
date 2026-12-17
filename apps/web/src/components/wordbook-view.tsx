@@ -1,0 +1,826 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import type { WordStatus } from "@/db/schema";
+import { fuzzyMatches } from "@/lib/fuzzy";
+import type { SerializedWordEntry } from "@/lib/wordbook";
+import type { WordLookupResult } from "@/lib/wordbook-ai";
+import { secondLangShortLabel, speakWord, type WordbookPrefs } from "@/lib/wordbook-prefs";
+import { RefreshButton } from "./refresh-button";
+
+function renderPronunciation(
+  word: { ipaUs?: string | null; ipaUk?: string | null; respelling?: string | null },
+  prefs: WordbookPrefs,
+) {
+  if (prefs.phoneticFormat === "off") return null;
+  const ipa = prefs.accent === "en-GB" ? (word.ipaUk ?? word.ipaUs) : (word.ipaUs ?? word.ipaUk);
+  const showIpa = (prefs.phoneticFormat === "both" || prefs.phoneticFormat === "ipa") && ipa;
+  const showRespell =
+    (prefs.phoneticFormat === "both" || prefs.phoneticFormat === "respelling") && word.respelling;
+  if (!showIpa && !showRespell) return null;
+  return (
+    <span className="wb-phonetic">
+      {showIpa && <span className="wb-ipa">{ipa}</span>}
+      {showRespell && <span className="wb-respell">{word.respelling}</span>}
+    </span>
+  );
+}
+
+export function WordbookView({
+  initialWords,
+  initialPrefs,
+  initialQuery = "",
+}: {
+  initialWords: SerializedWordEntry[];
+  initialPrefs: WordbookPrefs;
+  initialQuery?: string;
+}) {
+  const router = useRouter();
+  const [prefs] = useState<WordbookPrefs>(initialPrefs);
+  const [words, setWords] = useState<SerializedWordEntry[]>(initialWords);
+  const [input, setInput] = useState("");
+  const [lookingUp, setLookingUp] = useState(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [questionPreview, setQuestionPreview] = useState<Extract<WordLookupResult, { kind: "question" }> | null>(null);
+
+  const [statusFilter, setStatusFilter] = useState<"all" | WordStatus>("all");
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
+  const [sortBy, setSortBy] = useState<"recent" | "lookups" | "alpha">("recent");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [savingNoteId, setSavingNoteId] = useState<string | null>(null);
+
+  const [openFollowUpId, setOpenFollowUpId] = useState<string | null>(null);
+  const [askingFollowUpId, setAskingFollowUpId] = useState<string | null>(null);
+  const [followUpDrafts, setFollowUpDrafts] = useState<Record<string, string>>({});
+  const [followUpReplies, setFollowUpReplies] = useState<
+    Record<string, { id: string; q: string; a: string; addedToNote?: boolean }[]>
+  >({});
+
+  // Triage-style review mode
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewIndex, setReviewIndex] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+
+  const learningWords = useMemo(() => words.filter((w) => w.status === "learning"), [words]);
+  const knownCount = words.length - learningWords.length;
+
+  const allTags = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const w of words) {
+      for (const tag of w.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [words]);
+
+  const filteredWords = useMemo(() => {
+    const q = initialQuery.trim();
+    const list = words.filter((w) => {
+      if (statusFilter !== "all" && w.status !== statusFilter) return false;
+      if (tagFilter && !w.tags.includes(tagFilter)) return false;
+      if (q) {
+        if (
+          !fuzzyMatches(q, [
+            w.term,
+            w.meaning,
+            w.secondLangGloss,
+            w.secondLangNote,
+            w.note,
+            w.sourceTitle,
+            ...w.tags,
+          ])
+        ) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    if (sortBy === "lookups") return [...list].sort((a, b) => b.lookupCount - a.lookupCount);
+    if (sortBy === "alpha") return [...list].sort((a, b) => a.term.localeCompare(b.term));
+    return list;
+  }, [words, statusFilter, tagFilter, initialQuery, sortBy]);
+
+  async function handleLookup(overrideText?: string) {
+    const text = (overrideText ?? input).trim();
+    if (!text || lookingUp) return;
+    if (overrideText !== undefined) setInput(overrideText);
+    setLookingUp(true);
+    setLookupError(null);
+    try {
+      const res = await fetch("/api/words/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: text, autoSave: true }),
+      });
+      const data = (await res.json()) as {
+        result?: WordLookupResult;
+        savedEntry?: SerializedWordEntry;
+        error?: string;
+      };
+      if (!res.ok || !data.result) {
+        throw new Error(data.error || "Lookup failed");
+      }
+      if (data.result.kind === "question") {
+        setQuestionPreview(data.result);
+        if (initialQuery.trim()) router.replace("/words");
+      } else if (data.savedEntry) {
+        const saved = data.savedEntry;
+        setWords((prev) => [saved, ...prev.filter((w) => w.id !== saved.id)]);
+        setExpandedId(saved.id);
+        setQuestionPreview(null);
+        setInput("");
+        if (initialQuery.trim()) router.replace("/words");
+      }
+    } catch (error) {
+      setLookupError(error instanceof Error ? error.message : "Lookup failed");
+    } finally {
+      setLookingUp(false);
+    }
+  }
+
+  async function patchWord(
+    id: string,
+    patch: { status?: WordStatus; note?: string; reviewed?: boolean },
+  ) {
+    const res = await fetch(`/api/words/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { entry: SerializedWordEntry };
+    setWords((prev) => prev.map((w) => (w.id === id ? data.entry : w)));
+    return data.entry;
+  }
+
+  async function toggleStatus(word: SerializedWordEntry) {
+    const nextStatus: WordStatus = word.status === "learning" ? "known" : "learning";
+    setWords((prev) => prev.map((w) => (w.id === word.id ? { ...w, status: nextStatus } : w)));
+    const updated = await patchWord(word.id, { status: nextStatus });
+    if (!updated) {
+      setWords((prev) => prev.map((w) => (w.id === word.id ? { ...w, status: word.status } : w)));
+    }
+  }
+
+  async function deleteWord(id: string) {
+    const previous = words;
+    setWords((prev) => prev.filter((w) => w.id !== id));
+    if (expandedId === id) setExpandedId(null);
+    const res = await fetch(`/api/words/${id}`, { method: "DELETE" });
+    if (!res.ok) {
+      setWords(previous);
+    }
+  }
+
+  function startEditNote(word: SerializedWordEntry) {
+    setEditingNoteId(word.id);
+    setNoteDraft(word.note);
+  }
+
+  async function saveEditNote(id: string) {
+    setSavingNoteId(id);
+    const trimmed = noteDraft.trim();
+    const updated = await patchWord(id, { note: trimmed });
+    setSavingNoteId(null);
+    if (updated) {
+      setEditingNoteId(null);
+      setNoteDraft("");
+    }
+  }
+
+  async function deleteNote(id: string) {
+    setSavingNoteId(id);
+    await patchWord(id, { note: "" });
+    setSavingNoteId(null);
+    if (editingNoteId === id) {
+      setEditingNoteId(null);
+      setNoteDraft("");
+    }
+  }
+
+  async function appendReplyToNote(word: SerializedWordEntry, replyId: string) {
+    const reply = (followUpReplies[word.id] ?? []).find((r) => r.id === replyId);
+    if (!reply || reply.addedToNote) return;
+    const snippet = `Q: ${reply.q}\n${reply.a}`;
+    const nextNote = word.note.trim() ? `${word.note.trim()}\n\n${snippet}` : snippet;
+    const updated = await patchWord(word.id, { note: nextNote });
+    if (updated) {
+      setFollowUpReplies((prev) => ({
+        ...prev,
+        [word.id]: (prev[word.id] ?? []).map((r) => (r.id === replyId ? { ...r, addedToNote: true } : r)),
+      }));
+    }
+  }
+
+  async function handleFollowUp(word: SerializedWordEntry) {
+    const q = (followUpDrafts[word.id] ?? "").trim();
+    if (!q || askingFollowUpId) return;
+    setAskingFollowUpId(word.id);
+    try {
+      const res = await fetch("/api/words/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ wordId: word.id, question: q }),
+      });
+      const data = (await res.json()) as { answer?: string; error?: string };
+      if (!res.ok || !data.answer) {
+        throw new Error(data.error || "Could not get answer");
+      }
+      const reply = { id: `r-${Date.now()}`, q, a: data.answer };
+      setFollowUpReplies((prev) => ({ ...prev, [word.id]: [...(prev[word.id] ?? []), reply] }));
+      setFollowUpDrafts((prev) => ({ ...prev, [word.id]: "" }));
+    } catch (error) {
+      setLookupError(error instanceof Error ? error.message : "Could not get follow-up answer");
+    } finally {
+      setAskingFollowUpId(null);
+    }
+  }
+
+  // Review mode screen (Triage-style)
+  if (reviewing) {
+    const queue = learningWords;
+    const current = queue[reviewIndex];
+
+    return (
+      <section className="wb-review">
+        <div className="page-title">
+          <div className="page-title-main">
+            <h1>Review</h1>
+            <span className="muted small">
+              {queue.length === 0
+                ? "All caught up"
+                : `${Math.min(reviewIndex + 1, queue.length)} of ${queue.length} learning`}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="button small"
+            onClick={() => {
+              setReviewing(false);
+              setRevealed(false);
+            }}
+          >
+            Back to Words
+          </button>
+        </div>
+
+        {!current ? (
+          <div className="card wb-review-card">
+            <p className="empty">Nice work — you’ve reviewed all learning words.</p>
+            <div className="wb-review-actions">
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => {
+                  setReviewIndex(0);
+                  setRevealed(false);
+                  setReviewing(false);
+                }}
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="card wb-review-card">
+            <div className="wb-review-top">
+              <div>
+                <h2 className="wb-review-term">{current.term}</h2>
+                <div className="meta">
+                  {renderPronunciation(current, prefs)}
+                  {current.register && <span>{current.register}</span>}
+                  {current.lookupCount > 1 && <span>looked up {current.lookupCount}×</span>}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="button small ghost"
+                onClick={() => speakWord(current.term, prefs.accent)}
+                aria-label={`Pronounce ${current.term}`}
+                title="Pronounce"
+              >
+                🔊
+              </button>
+            </div>
+
+            {current.contextSentence && (
+              <blockquote className="wb-context">
+                “{current.contextSentence}”
+                {current.sourceTitle && <span className="muted small"> — {current.sourceTitle}</span>}
+              </blockquote>
+            )}
+
+            {!revealed ? (
+              <div className="wb-review-reveal">
+                <button type="button" className="button primary" onClick={() => setRevealed(true)}>
+                  Reveal meaning
+                </button>
+              </div>
+            ) : (
+              <div className="wb-review-answer">
+                {prefs.secondLangEnabled && current.secondLangGloss && (
+                  <div className="wb-gloss-row">
+                    <span className="wb-gloss-pill">{current.secondLangGloss}</span>
+                    <span className="muted small">
+                      2nd language · {secondLangShortLabel(prefs.secondLang)}
+                    </span>
+                  </div>
+                )}
+                <p className="wb-meaning">{current.meaning}</p>
+                {prefs.secondLangEnabled && current.secondLangNote && (
+                  <p className="muted small">{current.secondLangNote}</p>
+                )}
+                {current.examples.length > 0 && (
+                  <ul className="wb-examples">
+                    {current.examples.map((ex, i) => (
+                      <li key={i}>{ex}</li>
+                    ))}
+                  </ul>
+                )}
+
+                <div className="wb-review-actions">
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => {
+                      void patchWord(current.id, { reviewed: true });
+                      setRevealed(false);
+                      setReviewIndex((i) => (i + 1 < queue.length ? i + 1 : 0));
+                    }}
+                  >
+                    Still learning
+                  </button>
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => {
+                      void patchWord(current.id, { reviewed: true });
+                      setRevealed(false);
+                      setReviewIndex((i) => i + 1);
+                    }}
+                  >
+                    Got it
+                  </button>
+                  <button
+                    type="button"
+                    className="button primary"
+                    onClick={() => {
+                      void patchWord(current.id, { status: "known", reviewed: true });
+                      setWords((prev) =>
+                        prev.map((w) => (w.id === current.id ? { ...w, status: "known" } : w)),
+                      );
+                      setRevealed(false);
+                      setReviewIndex((i) => (i >= queue.length - 1 ? 0 : i));
+                    }}
+                  >
+                    Mark known
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <section className="wb-page">
+      {/* Smart quick-add / ask bar (mirrors AddUrlForm) */}
+      <form
+        className="wb-lookup-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void handleLookup();
+        }}
+      >
+        <div className="add-url">
+          <label htmlFor="wb-lookup" className="visually-hidden">
+            Look up a word, phrase, or ask a question
+          </label>
+          <input
+            id="wb-lookup"
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Look up a word, phrase, or ask a question…"
+            autoComplete="off"
+            required
+            disabled={lookingUp}
+          />
+          <button type="submit" className="button primary" disabled={lookingUp}>
+            {lookingUp ? "Looking up…" : "Look up"}
+          </button>
+        </div>
+        {lookupError && (
+          <p className="form-message status error" role="alert">
+            {lookupError}
+          </p>
+        )}
+      </form>
+
+      {/* Inline AI answer card (when user asks a question instead of a word) */}
+      {questionPreview && (
+        <div className="card wb-preview">
+          <div className="wb-preview-header">
+            <span className="badge accent">AI Answer</span>
+            <button type="button" className="button small ghost" onClick={() => setQuestionPreview(null)}>
+              Dismiss
+            </button>
+          </div>
+          <p className="wb-preview-q">{questionPreview.query}</p>
+          <p className="wb-meaning">{questionPreview.answer}</p>
+          {questionPreview.suggestedTerms.length > 0 && (
+            <div className="wb-suggest-row">
+              <span className="muted small">Look up & save:</span>
+              {questionPreview.suggestedTerms.map((term) => (
+                <button
+                  key={term}
+                  type="button"
+                  className="chip"
+                  disabled={lookingUp}
+                  onClick={() => void handleLookup(term)}
+                >
+                  + {term}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Unified header row matching Read: segmented sub-tabs on left; Review, Sort, Refresh on right */}
+      <div className="page-title">
+        <div className="page-title-main">
+          <div className="subtabs" role="group" aria-label="Filter by status">
+            <button
+              type="button"
+              className={statusFilter === "all" ? "active" : undefined}
+              onClick={() => setStatusFilter("all")}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              className={statusFilter === "learning" ? "active" : undefined}
+              onClick={() => setStatusFilter("learning")}
+            >
+              Learning
+            </button>
+            <button
+              type="button"
+              className={statusFilter === "known" ? "active" : undefined}
+              onClick={() => setStatusFilter("known")}
+            >
+              Known
+            </button>
+          </div>
+          {initialQuery.trim() && (
+            <span className="muted small">
+              Matching “{initialQuery.trim()}” · <Link href="/words">Clear</Link>
+            </span>
+          )}
+        </div>
+        <div className="page-title-actions">
+          <button
+            type="button"
+            className="button small tinted"
+            disabled={learningWords.length === 0}
+            onClick={() => {
+              setReviewIndex(0);
+              setRevealed(false);
+              setReviewing(true);
+            }}
+          >
+            Review ({learningWords.length})
+          </button>
+          <select
+            className="wb-sort"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as "recent" | "lookups" | "alpha")}
+            aria-label="Sort words"
+          >
+            <option value="recent">Recent</option>
+            <option value="lookups">Most looked up</option>
+            <option value="alpha">A–Z</option>
+          </select>
+          <RefreshButton />
+        </div>
+      </div>
+
+      {/* Tag chips */}
+      {words.length > 0 && allTags.length > 0 && (
+        <nav className="filters" aria-label="Filter by tag">
+          {allTags.map(([tag, count]) => (
+            <button
+              key={tag}
+              type="button"
+              className={`chip${tagFilter === tag ? " active" : ""}`}
+              onClick={() => setTagFilter((cur) => (cur === tag ? null : tag))}
+            >
+              #{tag} <span className="muted">{count}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {/* Word list */}
+      {words.length === 0 ? (
+        <p className="empty">
+          Your Wordbook is empty. Type any English word, phrase, or question above — or highlight text while reading an article.
+        </p>
+      ) : filteredWords.length === 0 ? (
+        <p className="empty">No words match your filter.</p>
+      ) : (
+        <ul className="article-list">
+          {filteredWords.map((word) => {
+            const expanded = expandedId === word.id;
+            const replies = followUpReplies[word.id] ?? [];
+            return (
+              <li
+                key={word.id}
+                className={`card wb-card${word.status === "learning" ? " learning" : ""}${expanded ? " expanded" : ""}`}
+              >
+                <div
+                  className="wb-card-summary"
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={expanded}
+                  onClick={() => setExpandedId(expanded ? null : word.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setExpandedId(expanded ? null : word.id);
+                    }
+                  }}
+                >
+                  <div className="wb-card-top">
+                    <div className="wb-term-line">
+                      <h2 className="wb-term">{word.term}</h2>
+                      {renderPronunciation(word, prefs)}
+                      {prefs.secondLangEnabled && word.secondLangGloss && (
+                        <span className="wb-gloss-pill">{word.secondLangGloss}</span>
+                      )}
+                    </div>
+                    <div className="wb-card-right">
+                      <button
+                        type="button"
+                        className="button small ghost wb-speak"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          speakWord(word.term, prefs.accent);
+                        }}
+                        aria-label={`Pronounce ${word.term}`}
+                        title={`Pronounce (${prefs.accent === "en-GB" ? "UK" : "US"})`}
+                      >
+                        🔊
+                      </button>
+                      <span className={`badge${word.status === "learning" ? " accent" : ""}`}>
+                        {word.status === "learning" ? "Learning" : "Known"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <p className={`wb-meaning-line${expanded ? "" : " clamp"}`}>{word.meaning}</p>
+
+                  <div className="meta">
+                    {word.register && <span>{word.register}</span>}
+                    {word.tags.map((tag) => (
+                      <span key={tag}>#{tag}</span>
+                    ))}
+                    {word.sourceTitle &&
+                      (word.articleId ? (
+                        <Link
+                          href={`/articles/${word.articleId}`}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          from “{word.sourceTitle}”
+                        </Link>
+                      ) : (
+                        <span>from “{word.sourceTitle}”</span>
+                      ))}
+                    {word.lookupCount > 1 && <span>looked up {word.lookupCount}×</span>}
+                  </div>
+                </div>
+
+                {expanded && (
+                  <div className="wb-card-detail">
+                    {prefs.secondLangEnabled && word.secondLangNote && (
+                      <p className="wb-second-note">
+                        <span className="muted small">
+                          {secondLangShortLabel(prefs.secondLang)}：
+                        </span>
+                        {word.secondLangNote}
+                      </p>
+                    )}
+
+                    {word.contextSentence && (
+                      <blockquote className="wb-context">
+                        “{word.contextSentence}”
+                        {word.sourceTitle && (
+                          <span className="muted small"> — {word.sourceTitle}</span>
+                        )}
+                      </blockquote>
+                    )}
+
+                    {word.examples.length > 0 && (
+                      <div className="wb-section">
+                        <h3 className="wb-section-title">Examples</h3>
+                        <ul className="wb-examples">
+                          {word.examples.map((ex, i) => (
+                            <li key={i}>{ex}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {(word.contrast || word.collocations.length > 0) && (
+                      <div className="wb-section">
+                        {word.contrast && <p className="wb-contrast small">{word.contrast}</p>}
+                        {word.collocations.length > 0 && (
+                          <div className="wb-collocations">
+                            <span className="muted small">Patterns:</span>
+                            {word.collocations.map((col) => (
+                              <span key={col} className="badge">
+                                {col}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Personal note body/editor (no redundant heading) */}
+                    {editingNoteId === word.id ? (
+                      <div className="wb-note-editor">
+                        <textarea
+                          rows={3}
+                          value={noteDraft}
+                          onChange={(e) => setNoteDraft(e.target.value)}
+                          placeholder="Add a memory hook, nuance, or where you heard it…"
+                          autoFocus
+                        />
+                        <div className="wb-note-editor-actions">
+                          <button
+                            type="button"
+                            className="button small primary"
+                            disabled={savingNoteId === word.id}
+                            onClick={() => void saveEditNote(word.id)}
+                          >
+                            {savingNoteId === word.id ? "Saving…" : "Save note"}
+                          </button>
+                          <button
+                            type="button"
+                            className="button small ghost"
+                            onClick={() => {
+                              setEditingNoteId(null);
+                              setNoteDraft("");
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : word.note ? (
+                      <div className="wb-note-block">
+                        <p className="wb-note-body">{word.note}</p>
+                        <div className="wb-note-actions">
+                          <button
+                            type="button"
+                            className="link-button small"
+                            onClick={() => startEditNote(word)}
+                          >
+                            Edit note
+                          </button>
+                          <button
+                            type="button"
+                            className="link-button small wb-danger-link"
+                            disabled={savingNoteId === word.id}
+                            onClick={() => void deleteNote(word.id)}
+                          >
+                            Delete note
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {/* Follow-up replies & input */}
+                    {replies.length > 0 && (
+                      <div className="wb-section">
+                        {replies.map((item) => (
+                          <div key={item.id} className="wb-qa-item">
+                            <p className="small">
+                              <strong>Q:</strong> {item.q}
+                            </p>
+                            <p className="small muted">{item.a}</p>
+                            <div className="wb-qa-actions">
+                              <button
+                                type="button"
+                                className="link-button small"
+                                disabled={item.addedToNote}
+                                onClick={() => void appendReplyToNote(word, item.id)}
+                              >
+                                {item.addedToNote ? "✓ Added to note" : "+ Add to note"}
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {openFollowUpId === word.id && (
+                      <form
+                        className="add-url wb-followup-form"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void handleFollowUp(word);
+                        }}
+                      >
+                        <input
+                          type="text"
+                          value={followUpDrafts[word.id] ?? ""}
+                          onChange={(e) =>
+                            setFollowUpDrafts((prev) => ({ ...prev, [word.id]: e.target.value }))
+                          }
+                          placeholder={`Ask about "${word.term}" (e.g. formal or casual?)…`}
+                          disabled={askingFollowUpId === word.id}
+                          autoFocus
+                        />
+                        <button
+                          type="submit"
+                          className="button small"
+                          disabled={
+                            !(followUpDrafts[word.id] ?? "").trim() || askingFollowUpId === word.id
+                          }
+                        >
+                          {askingFollowUpId === word.id ? "Asking…" : "Ask"}
+                        </button>
+                        <button
+                          type="button"
+                          className="button small ghost"
+                          onClick={() => setOpenFollowUpId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </form>
+                    )}
+
+                    {/* Compact footer: 1 row with separator on desktop, 2 rows on mobile */}
+                    <div className="wb-card-footer">
+                      {((!word.note && editingNoteId !== word.id) || openFollowUpId !== word.id) && (
+                        <>
+                          <div className="wb-inline-links">
+                            {!word.note && editingNoteId !== word.id && (
+                              <button
+                                type="button"
+                                className="link-button small"
+                                onClick={() => startEditNote(word)}
+                              >
+                                + Add note
+                              </button>
+                            )}
+                            {openFollowUpId !== word.id && (
+                              <button
+                                type="button"
+                                className="link-button small"
+                                onClick={() => setOpenFollowUpId(word.id)}
+                              >
+                                + Ask follow-up
+                              </button>
+                            )}
+                          </div>
+                          <span className="wb-footer-sep" aria-hidden="true" />
+                        </>
+                      )}
+                      <div className="wb-footer-actions">
+                        <button
+                          type="button"
+                          className="button small"
+                          onClick={() => void toggleStatus(word)}
+                        >
+                          {word.status === "learning" ? "Mark known" : "Move to learning"}
+                        </button>
+                        <button
+                          type="button"
+                          className="button small ghost danger"
+                          onClick={() => void deleteWord(word.id)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}

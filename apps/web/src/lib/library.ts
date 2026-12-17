@@ -5,10 +5,17 @@ import { articles, jobs, summaries, type Article, type Summary } from "@/db/sche
 import type { StoredMessage } from "@/i18n/stored-message";
 import { requestSummary } from "@/lib/jobs/handlers";
 import { enqueueJob, hasLiveJob, hasQueuedJob } from "@/lib/jobs/queue";
+import { fuzzyMatches } from "@/lib/fuzzy";
+import { getSettings } from "@/lib/settings";
 
 // Every query here takes the user id and filters on it.
 
 export type LibraryView = "inbox" | "favorites" | "archive";
+export type LibrarySortOrder = "newest" | "oldest" | "title";
+
+export function parseLibrarySort(value: unknown): LibrarySortOrder {
+  return value === "oldest" || value === "title" ? value : "newest";
+}
 
 export interface ArticleListItem {
   id: string;
@@ -93,6 +100,7 @@ export interface ListOptions {
   page?: number;
   folderId?: string;
   tag?: string;
+  sort?: LibrarySortOrder;
 }
 
 /** Which of the user's articles a list holds, and, for a search, how well each matches. */
@@ -115,15 +123,17 @@ function listFilter(userId: string, { view, query, folderId, tag }: ListOptions)
 export async function listArticles(
   db: Db,
   userId: string,
-  { page = 0, ...options }: ListOptions,
+  { page = 0, sort = "newest", ...options }: ListOptions,
 ): Promise<{ items: ArticleListItem[]; hasMore: boolean }> {
   const { view } = options;
   const { where, rank } = listFilter(userId, options);
-  const order = [
-    ...(rank ? [desc(rank)] : []),
-    view === "archive" ? desc(articles.archivedAt) : desc(articles.savedAt),
-    desc(articles.createdAt),
-  ];
+  const sortOrder =
+    sort === "oldest"
+      ? [view === "archive" ? asc(articles.archivedAt) : asc(articles.savedAt), asc(articles.createdAt)]
+      : sort === "title"
+        ? [asc(sql`lower(coalesce(${articles.title}, ${articles.url}))`), desc(articles.savedAt)]
+        : [view === "archive" ? desc(articles.archivedAt) : desc(articles.savedAt), desc(articles.createdAt)];
+  const order = [...(rank ? [desc(rank)] : []), ...sortOrder];
 
   const rows = await db
     .select({
@@ -151,6 +161,41 @@ export async function listArticles(
     .orderBy(...order)
     .limit(PAGE_SIZE + 1)
     .offset(page * PAGE_SIZE);
+
+  // Typo-tolerant fuzzy fallback (e.g. "appel" -> "apple") when exact/prefix search finds nothing.
+  if (rows.length === 0 && page === 0 && options.query?.trim()) {
+    const { where: baseWhere } = listFilter(userId, { ...options, query: undefined });
+    const candidates = await db
+      .select({
+        id: articles.id,
+        url: articles.url,
+        title: articles.title,
+        siteName: articles.siteName,
+        readingMinutes: articles.readingMinutes,
+        savedAt: articles.savedAt,
+        readAt: articles.readAt,
+        archivedAt: articles.archivedAt,
+        favorite: articles.favorite,
+        status: articles.status,
+        error: articles.error,
+        errorMessage: articles.errorMessage,
+        previewOnly: articles.previewOnly,
+        folderName,
+        tldr: shownTldr,
+        summaryStatus: shownSummaryStatus,
+        summaryError: shownSummaryError,
+        summaryErrorMessage: shownSummaryErrorMessage,
+      })
+      .from(articles)
+      .where(baseWhere)
+      .orderBy(...sortOrder)
+      .limit(500);
+    const fuzzyHits = candidates.filter((item) =>
+      fuzzyMatches(options.query!, [item.title, item.tldr, item.siteName, item.url]),
+    );
+    return { items: fuzzyHits.slice(0, PAGE_SIZE), hasMore: fuzzyHits.length > PAGE_SIZE };
+  }
+
   return { items: rows.slice(0, PAGE_SIZE), hasMore: rows.length > PAGE_SIZE };
 }
 
@@ -251,16 +296,17 @@ export async function retryArticle(db: Db, userId: string, id: string, { admin }
       await enqueueJob(db, { userId, articleId: id, type: "process_article" });
     }
   } else {
-    for (const summary of found.summaries) {
-      if (!isSummaryModel(summary.model)) continue;
-      if (!admin && summary.model !== article.summaryModel) continue;
-      // Failed summaries, and any stuck as pending or running with no job.
-      const stuck =
-        (summary.status === "pending" || summary.status === "running") &&
-        !(await hasLiveJob(db, id, "summarize", { model: summary.model }));
-      if (summary.status === "failed" || stuck) {
-        await requestSummary(db, { userId, articleId: id, model: summary.model });
+    const { defaultModel } = await getSettings(db, userId);
+    const shown = found.summaries.find((s) => s.model === article.summaryModel);
+    const stuck =
+      shown &&
+      (shown.status === "pending" || shown.status === "running") &&
+      !(await hasLiveJob(db, id, "summarize", { model: shown.model }));
+    if (!shown || shown.status === "failed" || stuck) {
+      if (article.summaryModel !== defaultModel) {
+        await db.update(articles).set({ summaryModel: defaultModel }).where(own(userId, id));
       }
+      await requestSummary(db, { userId, articleId: id, model: defaultModel });
     }
   }
   await db
