@@ -7,7 +7,7 @@ import type { WordStatus } from "@/db/schema";
 import { fuzzyMatches } from "@/lib/fuzzy";
 import type { SerializedWordEntry } from "@/lib/wordbook";
 import type { WordLookupResult } from "@/lib/wordbook-ai";
-import { secondLangShortLabel, speakWord, type WordbookPrefs } from "@/lib/wordbook-prefs";
+import { speakWord, type WordbookPrefs } from "@/lib/wordbook-prefs";
 import { RefreshButton } from "./refresh-button";
 
 function renderPronunciation(
@@ -323,18 +323,17 @@ export function WordbookView({
               </div>
             ) : (
               <div className="wb-review-answer">
-                {prefs.secondLangEnabled && current.secondLangGloss && (
-                  <div className="wb-gloss-row">
-                    <span className="wb-gloss-pill">{current.secondLangGloss}</span>
-                    <span className="muted small">
-                      2nd language · {secondLangShortLabel(prefs.secondLang)}
-                    </span>
+                {prefs.secondLangEnabled && (current.secondLangGloss || current.secondLangNote) && (
+                  <div className="wb-second-lang-row">
+                    {current.secondLangGloss && (
+                      <span className="wb-gloss-pill">{current.secondLangGloss}</span>
+                    )}
+                    {current.secondLangNote && (
+                      <span className="wb-second-note muted">{current.secondLangNote}</span>
+                    )}
                   </div>
                 )}
                 <p className="wb-meaning">{current.meaning}</p>
-                {prefs.secondLangEnabled && current.secondLangNote && (
-                  <p className="muted small">{current.secondLangNote}</p>
-                )}
                 {current.examples.length > 0 && (
                   <ul className="wb-examples">
                     {current.examples.map((ex, i) => (
@@ -393,7 +392,7 @@ export function WordbookView({
     <section className="wb-page">
       {/* Smart quick-add / ask bar (mirrors AddUrlForm) */}
       <form
-        className="wb-lookup-form"
+        className="sticky-capture wb-lookup-form"
         onSubmit={(e) => {
           e.preventDefault();
           void handleLookup();
@@ -563,9 +562,6 @@ export function WordbookView({
                     <div className="wb-term-line">
                       <h2 className="wb-term">{word.term}</h2>
                       {renderPronunciation(word, prefs)}
-                      {prefs.secondLangEnabled && word.secondLangGloss && (
-                        <span className="wb-gloss-pill">{word.secondLangGloss}</span>
-                      )}
                     </div>
                     <div className="wb-card-right">
                       <button
@@ -610,13 +606,15 @@ export function WordbookView({
 
                 {expanded && (
                   <div className="wb-card-detail">
-                    {prefs.secondLangEnabled && word.secondLangNote && (
-                      <p className="wb-second-note">
-                        <span className="muted small">
-                          {secondLangShortLabel(prefs.secondLang)}：
-                        </span>
-                        {word.secondLangNote}
-                      </p>
+                    {prefs.secondLangEnabled && (word.secondLangGloss || word.secondLangNote) && (
+                      <div className="wb-second-lang-row">
+                        {word.secondLangGloss && (
+                          <span className="wb-gloss-pill">{word.secondLangGloss}</span>
+                        )}
+                        {word.secondLangNote && (
+                          <span className="wb-second-note muted">{word.secondLangNote}</span>
+                        )}
+                      </div>
                     )}
 
                     {word.contextSentence && (
@@ -770,7 +768,7 @@ export function WordbookView({
                       </form>
                     )}
 
-                    {/* Compact footer: 1 row with separator on desktop, 2 rows on mobile */}
+                    {/* Compact footer: unified ghost buttons, 1 row with separator on desktop, 2 rows on mobile */}
                     <div className="wb-card-footer">
                       {((!word.note && editingNoteId !== word.id) || openFollowUpId !== word.id) && (
                         <>
@@ -778,7 +776,7 @@ export function WordbookView({
                             {!word.note && editingNoteId !== word.id && (
                               <button
                                 type="button"
-                                className="link-button small"
+                                className="button small ghost"
                                 onClick={() => startEditNote(word)}
                               >
                                 + Add note
@@ -787,7 +785,7 @@ export function WordbookView({
                             {openFollowUpId !== word.id && (
                               <button
                                 type="button"
-                                className="link-button small"
+                                className="button small ghost"
                                 onClick={() => setOpenFollowUpId(word.id)}
                               >
                                 + Ask follow-up
@@ -800,7 +798,7 @@ export function WordbookView({
                       <div className="wb-footer-actions">
                         <button
                           type="button"
-                          className="button small"
+                          className="button small ghost"
                           onClick={() => void toggleStatus(word)}
                         >
                           {word.status === "learning" ? "Mark known" : "Move to learning"}

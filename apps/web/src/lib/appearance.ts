@@ -53,8 +53,14 @@ export const READING_FONTS = {
   literata: { family: `var(--font-literata), ${CJK_SERIF}, serif` },
   "source-serif": { family: `var(--font-source-serif), ${CJK_SERIF}, serif` },
   merriweather: { family: `var(--font-merriweather), ${CJK_SERIF}, serif` },
+  newsreader: { family: `var(--font-newsreader), ${CJK_SERIF}, serif` },
+  lora: { family: `var(--font-lora), ${CJK_SERIF}, serif` },
+  spectral: { family: `var(--font-spectral), ${CJK_SERIF}, serif` },
   sans: { family: "var(--font-ui)" },
   atkinson: { family: "var(--font-atkinson), var(--font-ui)" },
+  "ibm-plex-sans": { family: "var(--font-ibm-plex-sans), var(--font-ui)" },
+  inter: { family: "var(--font-inter), var(--font-ui)" },
+  lexend: { family: "var(--font-lexend), var(--font-ui)" },
 } as const satisfies Record<string, { family: string }>;
 
 export type LightPalette = keyof typeof LIGHT_PALETTES;

@@ -20,7 +20,7 @@ export function AddUrlForm() {
     }
   }, [state, pathname, router, searchParams]);
   return (
-    <form action={action}>
+    <form action={action} className="sticky-capture">
       <div className="add-url">
         <label htmlFor="add-url" className="visually-hidden">
           {t("pasteLinkToSave")}
