@@ -5,10 +5,12 @@
     "languageAutomatic": "Automatique (langue de votre navigateur)",
     "languageHelp": "Les résumés sont rédigés dans la langue de chaque article, quel que soit votre choix ici.",
     "summaries": {
-      "heading": "Résumés",
-      "defaultModel": "Modèle par défaut",
-      "comparisonMode": "<strong>Mode comparaison :</strong> résumer chaque nouvel article enregistré avec {count, number} modèles, pour les comparer sur la page de comparaison de chaque article. Le coût est environ {count, number} fois plus élevé.",
-      "comparisonModelsLabel": "Modèles à comparer (inclut toujours le modèle par défaut)",
+      "heading": "Modèles d’IA",
+      "defaultModel": "Résumés",
+      "translationModel": "Traductions des résumés",
+      "qaModel": "Questions sur l’article",
+      "wordbookModel": "Vocabulaire",
+      "youtubeModel": "Transcriptions YouTube (Gemini uniquement)",
       "allowance": "Ce mois-ci, vous avez utilisé {share, number, percent} de votre allocation IA pour les résumés et les traductions. Elle se renouvelle le {date}.",
       "allowanceModels": "Haiku en utilise moins par résumé, et Opus davantage."
     },

@@ -4,8 +4,8 @@ import type { Db } from "@/db";
 import { userAppearance, userSettings } from "@/db/schema";
 import { createTestDb, createTestUser } from "@/test/db";
 import { DEFAULT_APPEARANCE } from "./appearance";
-import { getAppearance, getSettings, modelsForNewSave, saveAppearance, updateSettings } from "./settings";
-import { SUMMARY_MODELS, availableModels, initialDefaultModel } from "@/config/models";
+import { getAppearance, getSettings, saveAppearance, updateSettings } from "./settings";
+import { SUMMARY_MODELS, availableModels, initialDefaultModel, qaModel as defaultQaModel } from "@/config/models";
 
 let db: Db;
 let close: () => Promise<void>;
@@ -60,29 +60,43 @@ describe("language", () => {
   it("is saved without fixing the default model, which still comes from the environment", async () => {
     await updateSettings(db, "user-2", { locale: "zh-Hant" });
     const [row] = await db.select().from(userSettings).where(eq(userSettings.userId, "user-2"));
-    expect(row).toMatchObject({ locale: "zh-Hant", defaultModel: null, comparisonMode: false, comparisonModels: null });
+    expect(row).toMatchObject({ locale: "zh-Hant", defaultModel: null, translationModel: null, qaModel: null, wordbookModel: null });
     expect(await getSettings(db, "user-2")).toEqual({
       defaultModel: initialDefaultModel(),
-      comparisonMode: false,
-      comparisonModels: null,
+      translationModel: initialDefaultModel(),
+      qaModel: defaultQaModel(),
+      wordbookModel: defaultQaModel(),
+      youtubeModel: "gemini-4-hydrogen",
       locale: "zh-Hant",
     });
   });
 
-  it("is kept when the summary settings change, and cleared by Automatic", async () => {
-    await updateSettings(db, "user-2", { defaultModel: "claude-haiku-5-5", comparisonMode: true });
+  it("is kept when the AI model settings change, and cleared by Automatic", async () => {
+    await updateSettings(db, "user-2", {
+      defaultModel: "gemini-4-neon",
+      translationModel: "gemini-4-hydrogen",
+      qaModel: "gemini-4-hydrogen",
+      wordbookModel: "gemini-4-hydrogen",
+      youtubeModel: "gemini-4-neon",
+    });
     expect(await getSettings(db, "user-2")).toEqual({
-      defaultModel: "claude-haiku-5-5",
-      comparisonMode: true,
-      comparisonModels: null,
+      defaultModel: "gemini-4-neon",
+      translationModel: "gemini-4-hydrogen",
+      qaModel: "gemini-4-hydrogen",
+      wordbookModel: "gemini-4-hydrogen",
+      youtubeModel: "gemini-4-neon",
       locale: "zh-Hant",
     });
     await updateSettings(db, "user-2", { locale: null });
-    expect(await getSettings(db, "user-2")).toMatchObject({ defaultModel: "claude-haiku-5-5", locale: null });
+    expect(await getSettings(db, "user-2")).toMatchObject({
+      defaultModel: "gemini-4-neon",
+      translationModel: "gemini-4-hydrogen",
+      locale: null,
+    });
   });
 });
 
-describe("comparison models and API-key gating", () => {
+describe("per-feature models and API-key gating", () => {
   const savedAnthropic = process.env.ANTHROPIC_API_KEY;
   const savedGemini = process.env.GEMINI_API_KEY;
   const savedDefault = process.env.DEFAULT_SUMMARY_MODEL;
@@ -116,17 +130,10 @@ describe("comparison models and API-key gating", () => {
     expect(availableModels()).toEqual([...SUMMARY_MODELS]);
   });
 
-  it("uses chosen comparisonModels for admins and always includes defaultModel first", async () => {
-    delete process.env.ANTHROPIC_API_KEY;
-    delete process.env.GEMINI_API_KEY;
-    await updateSettings(db, "user-1", {
-      defaultModel: "claude-sonnet-5-5",
-      comparisonMode: true,
-      comparisonModels: ["gemini-4-neon", "gemini-4-hydrogen"],
-    });
+  it("defaults translationModel to defaultModel when unset", async () => {
+    await updateSettings(db, "user-1", { defaultModel: "gemini-4-neon" });
     const saved = await getSettings(db, "user-1");
-    expect(saved.comparisonModels).toEqual(["gemini-4-neon", "gemini-4-hydrogen"]);
-    expect(modelsForNewSave(saved, true)).toEqual(["claude-sonnet-5-5", "gemini-4-neon", "gemini-4-hydrogen"]);
-    expect(modelsForNewSave(saved, false)).toEqual(["claude-sonnet-5-5"]);
+    expect(saved.defaultModel).toBe("gemini-4-neon");
+    expect(saved.translationModel).toBe("gemini-4-neon");
   });
 });

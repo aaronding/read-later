@@ -290,28 +290,16 @@ describe("save -> job -> summary", () => {
     expect(userMessage).toContain("Summarize this article in 3 key points.");
   });
 
-  it("runs all models in comparison mode, without fallbacks on Haiku and with Gemini thinking config", async () => {
-    process.env.ADMIN_EMAILS = "owner@example.com";
-    let id: string;
-    try {
-      await updateSettings(db, "user-1", { defaultModel: "claude-sonnet-5-5", comparisonMode: true });
-      const response = await POST(saveRequest({ url: ARTICLE_URL, html: fixture("news-article.html") }));
-      ({ id } = await response.json());
-      expect((await processJobs({ db })).succeeded).toBe(1 + SUMMARY_MODELS.length);
-    } finally {
-      delete process.env.ADMIN_EMAILS;
-    }
+  it("summarizes with Gemini using thinking config and records Gemini cost", async () => {
+    await updateSettings(db, "user-1", { defaultModel: "gemini-4-neon" });
+    const response = await POST(saveRequest({ url: ARTICLE_URL, html: fixture("news-article.html") }));
+    const { id } = await response.json();
+    expect((await processJobs({ db })).succeeded).toBe(2);
 
     const rows = await summariesFor(id);
-    expect(rows.map((row) => row.model).sort()).toEqual([...SUMMARY_MODELS].sort());
-    expect(rows.every((row) => row.status === "ready")).toBe(true);
-    expect((await articleById(id)).summaryModel).toBe("claude-sonnet-5-5");
-
-    const haiku = requests.find((params) => params.model === "claude-haiku-5-5")!;
-    expect(haiku).not.toHaveProperty("fallbacks");
-    expect(haiku).not.toHaveProperty("betas");
-    const haikuRow = rows.find((row) => row.model === "claude-haiku-5-5")!;
-    expect(haikuRow.costUsd).toBeCloseTo((2_000 * 0.1 + 400 * 0.5) / 1e6, 8);
+    expect(rows.map((row) => row.model)).toEqual(["gemini-4-neon"]);
+    expect(rows[0]!.status).toBe("ready");
+    expect((await articleById(id)).summaryModel).toBe("gemini-4-neon");
 
     const neon = geminiRequests.find((params) => params.model === "gemini-4-neon")!;
     expect(neon.config).toMatchObject({
@@ -319,44 +307,37 @@ describe("save -> job -> summary", () => {
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
     });
     expect(String(neon.config?.systemInstruction)).toContain("language the article is written in");
-    const neonRow = rows.find((row) => row.model === "gemini-4-neon")!;
-    expect(neonRow.costUsd).toBeCloseTo((2_000 * 3 + 400 * 15) / 1e6, 8);
-    const hydrogenRow = rows.find((row) => row.model === "gemini-4-hydrogen")!;
-    expect(hydrogenRow.costUsd).toBeCloseTo((2_000 * 1.5 + 400 * 7.5) / 1e6, 8);
+    expect(rows[0]!.costUsd).toBeCloseTo((2_000 * 3 + 400 * 15) / 1e6, 8);
   });
 
-  it("ignores comparison mode for someone who isn't an admin", async () => {
-    await updateSettings(db, "user-1", { defaultModel: "claude-sonnet-5-5", comparisonMode: true });
+  it("summarizes with Haiku without fallbacks and records Haiku cost", async () => {
+    await updateSettings(db, "user-1", { defaultModel: "claude-haiku-5-5" });
     const { id } = await (await POST(saveRequest({ url: ARTICLE_URL, html: fixture("news-article.html") }))).json();
     expect((await processJobs({ db })).succeeded).toBe(2);
-    expect((await summariesFor(id)).map((row) => row.model)).toEqual(["claude-sonnet-5-5"]);
+    const rows = await summariesFor(id);
+    expect(rows.map((row) => row.model)).toEqual(["claude-haiku-5-5"]);
+    const haiku = requests.find((params) => params.model === "claude-haiku-5-5")!;
+    expect(haiku).not.toHaveProperty("fallbacks");
+    expect(haiku).not.toHaveProperty("betas");
+    expect(rows[0]!.costUsd).toBeCloseTo((2_000 * 0.1 + 400 * 0.5) / 1e6, 8);
   });
 
-  it("runs other models that summarized an earlier copy again only for an admin", async () => {
-    for (const admin of [false, true]) {
-      if (admin) process.env.ADMIN_EMAILS = "owner@example.com";
-      // Both rounds save the same page.
-      await db.delete(articles);
-      try {
-        // A teaser saved first, summarized by the default model, and by the
-        // others too, as comparison mode did for everyone before.
-        const { id } = await (await POST(saveRequest({ url: ARTICLE_URL, html: fixture("teaser-paywall.html") }))).json();
-        await processJobs({ db });
-        const shown = (await articleById(id)).summaryModel!;
-        const others = SUMMARY_MODELS.filter((model) => model !== shown);
-        await db.insert(summaries).values(others.map((model) => ({ userId: "user-1", articleId: id, model, status: "ready" as const })));
+  it("re-saving an article uses the user's latest default model instead of old summary models", async () => {
+    await updateSettings(db, "user-1", { defaultModel: "claude-sonnet-5-5" });
+    const { id } = await (await POST(saveRequest({ url: ARTICLE_URL, html: fixture("teaser-paywall.html") }))).json();
+    await processJobs({ db });
+    expect((await articleById(id)).summaryModel).toBe("claude-sonnet-5-5");
 
-        // The full page replaces the teaser.
-        requests.length = 0;
-        geminiRequests.length = 0;
-        await POST(saveRequest({ url: ARTICLE_URL, html: fixture("news-article.html") }));
-        await processJobs({ db });
-        const requestedModels = [...requests.map((params) => params.model), ...geminiRequests.map((params) => params.model)].sort();
-        expect(requestedModels).toEqual(admin ? [...SUMMARY_MODELS].sort() : [shown]);
-      } finally {
-        delete process.env.ADMIN_EMAILS;
-      }
-    }
+    // User switches default model to Gemini and re-saves the full article.
+    await updateSettings(db, "user-1", { defaultModel: "gemini-4-neon" });
+    requests.length = 0;
+    geminiRequests.length = 0;
+    await POST(saveRequest({ url: ARTICLE_URL, html: fixture("news-article.html") }));
+    await processJobs({ db });
+
+    expect(requests).toHaveLength(0);
+    expect(geminiRequests.map((params) => params.model)).toEqual(["gemini-4-neon"]);
+    expect((await articleById(id)).summaryModel).toBe("gemini-4-neon");
   });
 
   it("marks a summary partial when the article is longer than the input limit", async () => {

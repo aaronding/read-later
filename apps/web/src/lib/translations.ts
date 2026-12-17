@@ -16,6 +16,7 @@ import {
 import { SummaryError } from "@/lib/summarize/summarize";
 import { translateSummary } from "@/lib/summarize/translate";
 import { getAllowance } from "@/lib/allowance";
+import { getSettings } from "@/lib/settings";
 import { fillUsage, releaseRun, reserveRun, translationRuns, type UsageOwner } from "@/lib/usage";
 
 // Translations of summaries: asked for in the reader, made by a background
@@ -115,7 +116,8 @@ export async function requestTranslation(
     if ((await getAllowance(tx, userId)).reached) {
       throw new TranslationRequestError("This month's AI allowance is used up.");
     }
-    const again = { status: "pending" as const, model: summary.model, error: null, errorMessage: null, stopReason: null };
+    const { translationModel } = await getSettings(tx, userId);
+    const again = { status: "pending" as const, model: translationModel, error: null, errorMessage: null, stopReason: null };
     const [translation] = await tx
       .insert(summaryTranslations)
       .values({ userId, articleId: summary.articleId, summaryId: summary.id, language, ...again })
@@ -135,6 +137,7 @@ export async function retranslate(db: Db, summary: Summary): Promise<void> {
   const rows = await db.select().from(summaryTranslations).where(eq(summaryTranslations.summaryId, summary.id));
   const targets: readonly string[] = translationTargets(summary.language);
   const runsLeft = await translationRunsLeft(db, summary.id);
+  const { translationModel } = await getSettings(db, summary.userId);
   for (const row of rows) {
     if (!targets.includes(row.language)) {
       await db.delete(summaryTranslations).where(eq(summaryTranslations.id, row.id));
@@ -150,7 +153,7 @@ export async function retranslate(db: Db, summary: Summary): Promise<void> {
     }
     await db
       .update(summaryTranslations)
-      .set({ status: "pending", model: summary.model, error: null, errorMessage: null, stopReason: null })
+      .set({ status: "pending", model: translationModel, error: null, errorMessage: null, stopReason: null })
       .where(eq(summaryTranslations.id, row.id));
     await queueTranslation(db, row);
   }

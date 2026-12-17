@@ -1,11 +1,14 @@
 {
   "Common": {
     "tagline": "Enregistrez des articles à lire plus tard, avec une copie épurée et un résumé par IA.",
+    "articles": "Lire",
     "inbox": "Boîte de réception",
     "favorites": "Favoris",
     "archive": "Archives",
+    "words": "Mots",
     "triage": "Triage",
     "settings": "Paramètres",
+    "admin": "Admin",
     "usage": "Utilisation",
     "archiveAction": "Archiver",
     "moveToInbox": "Remettre dans la boîte de réception",

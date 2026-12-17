@@ -1,11 +1,14 @@
 {
   "Common": {
     "tagline": "Save articles to read later, with a clean copy and an AI summary.",
+    "articles": "Read",
     "inbox": "Inbox",
     "favorites": "Favorites",
     "archive": "Archive",
+    "words": "Words",
     "triage": "Triage",
     "settings": "Settings",
+    "admin": "Admin",
     "usage": "Usage",
     "archiveAction": "Archive",
     "moveToInbox": "Move to Inbox",

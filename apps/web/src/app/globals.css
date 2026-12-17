@@ -192,9 +192,10 @@ label.checkbox input {
 }
 
 .topbar-row {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
 .brand {
@@ -264,12 +265,18 @@ label.checkbox input {
   margin-top: 8px;
 }
 .tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 8px 12px 10px;
   color: var(--muted);
   text-decoration: none;
   border-bottom: 2px solid transparent;
   white-space: nowrap;
   font-size: 0.95rem;
+}
+.tabs a svg {
+  flex: none;
 }
 .tabs a:hover {
   color: var(--text);
@@ -294,13 +301,36 @@ label.checkbox input {
     font-size: 0.9rem;
   }
 }
-.mobile-search {
+/* Mobile search icon button & topbar overlay */
+.mobile-search-button {
   display: none;
-  margin-bottom: 12px;
+  min-width: 40px;
+  padding-inline: 0.55em;
 }
+.mobile-search-button.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.mobile-search-overlay {
+  display: none;
+}
+
 @media (max-width: 640px) {
-  .mobile-search {
-    display: block;
+  .mobile-search-button {
+    display: inline-flex;
+  }
+  .mobile-search-overlay {
+    position: absolute;
+    inset: -4px 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--bg);
+  }
+  .mobile-search-form {
+    flex: 1;
   }
 }
 
@@ -386,15 +416,17 @@ label.checkbox input {
 .add-url {
   display: flex;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 14px;
 }
 .add-url input {
   flex: 1;
 }
 .form-message {
-  min-height: 1.5em;
-  margin: 0 0 12px;
+  margin: -6px 0 12px;
   font-size: 0.9rem;
+}
+.form-message:empty {
+  display: none;
 }
 
 /* ---------- Filters ---------- */
@@ -1946,4 +1978,567 @@ textarea {
   gap: 4px;
   margin-bottom: 8px;
   color: var(--muted);
+}
+
+/* ---------- Wordbook (UI preview) ---------- */
+
+.wb-lookup-form {
+  margin-bottom: 14px;
+}
+.wb-input-subrow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 2px;
+}
+.wb-context-input {
+  margin-top: 8px;
+}
+
+.wb-preview {
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  border-color: var(--accent);
+}
+.wb-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.wb-preview-q {
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+.wb-suggest-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.wb-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.wb-status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wb-controls-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 260px;
+  max-width: 380px;
+}
+.wb-search {
+  min-height: 34px;
+  padding: 0.3em 0.7em;
+  font-size: 0.9rem;
+}
+.wb-sort {
+  width: auto;
+  min-height: 34px;
+  padding: 0.3em 0.65em;
+  font-size: 0.85rem;
+}
+
+.wb-card {
+  padding: 14px 16px;
+}
+.wb-card-summary {
+  cursor: pointer;
+}
+.wb-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.wb-term-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.wb-term {
+  font-size: 1.08rem;
+  margin: 0;
+}
+.wb-card.learning .wb-term::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-right: 8px;
+  vertical-align: 0.14em;
+}
+.wb-gloss-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+.wb-card-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.wb-speak {
+  min-height: 28px;
+  padding: 0.15em 0.45em;
+  font-size: 0.9rem;
+}
+.wb-meaning-line {
+  margin: 6px 0 8px;
+  font-size: 0.95rem;
+}
+.wb-meaning-line.clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.wb-meaning {
+  margin: 0 0 8px;
+  font-size: 0.96rem;
+}
+
+.wb-card-detail {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 12px;
+}
+.wb-second-note {
+  margin: 0;
+  font-size: 0.9rem;
+}
+.wb-context {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--surface-2);
+  border-radius: 0 8px 8px 0;
+  font-size: 0.92rem;
+}
+.wb-section {
+  display: grid;
+  gap: 6px;
+}
+.wb-section-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 0;
+}
+.wb-examples {
+  margin: 0;
+  padding-left: 1.2em;
+  display: grid;
+  gap: 4px;
+  font-size: 0.93rem;
+}
+.wb-contrast {
+  margin: 0;
+  color: var(--muted);
+}
+.wb-collocations {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.wb-followup {
+  padding-top: 4px;
+}
+.wb-followup-form {
+  margin: 0;
+}
+.wb-qa-item {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.wb-qa-item p {
+  margin: 0 0 4px;
+}
+.wb-qa-item p:last-child {
+  margin-bottom: 0;
+}
+
+/* Triage-style Wordbook review */
+.wb-review-card {
+  padding: 20px;
+  display: grid;
+  gap: 14px;
+}
+.wb-review-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.wb-review-term {
+  font-size: 1.5rem;
+  margin: 0 0 4px;
+}
+.wb-review-reveal {
+  display: flex;
+  justify-content: center;
+  padding: 18px 0 8px;
+}
+.wb-review-answer {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 10px;
+}
+.wb-gloss-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.wb-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* Reader selection bubble & sheet */
+.reader-bubble {
+  position: fixed;
+  z-index: 40;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.reader-bubble-btn {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 550;
+  padding: 6px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.reader-bubble-btn:hover {
+  background: var(--surface-2);
+}
+.reader-bubble-btn.primary {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+.reader-bubble-btn.primary:hover {
+  background: var(--accent-hover);
+}
+.reader-bubble-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+}
+
+.reader-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.28);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px;
+}
+.reader-sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 16px 18px;
+  display: grid;
+  gap: 10px;
+}
+.reader-sheet-term {
+  font-size: 1.15rem;
+}
+
+@media (max-width: 640px) {
+  .wb-controls-right {
+    max-width: none;
+  }
+  /* Dock above bottom edge on phones so it doesn't collide with OS Copy/Look Up menus. */
+  .reader-bubble {
+    top: auto !important;
+    left: 50% !important;
+    bottom: max(18px, env(safe-area-inset-bottom));
+    padding: 6px;
+  }
+  .reader-bubble-btn {
+    padding: 8px 16px;
+    font-size: 0.92rem;
+  }
+}
+
+/* Context-aware topbar settings gear */
+.settings-icon-button {
+  min-width: 40px;
+  padding-inline: 0.55em;
+}
+.settings-icon-button.words-mode {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  color: var(--accent);
+}
+.settings-icon-button.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* Pronunciation display (IPA + respelling) */
+.wb-phonetic {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-left: 4px;
+}
+.wb-ipa {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+.wb-respell {
+  font-style: italic;
+}
+
+/* Words settings page */
+.wb-settings {
+  display: grid;
+  gap: 14px;
+}
+.wb-settings-card {
+  padding: 16px 18px;
+  display: grid;
+  gap: 12px;
+}
+.wb-settings-card h2 {
+  font-size: 1.05rem;
+  margin: 0;
+}
+.wb-settings-card > p {
+  margin: 0;
+}
+.wb-field {
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+}
+.wb-radio-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wb-live-preview {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  display: grid;
+  gap: 6px;
+}
+.wb-live-preview p {
+  margin: 0;
+}
+.wb-pron-preview-list {
+  display: grid;
+  gap: 6px;
+}
+.wb-pron-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.wb-settings-footer {
+  margin: 4px 0 0;
+}
+
+.admin-feedback-section {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+/* Wordbook personal note & follow-up actions */
+.wb-note-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.wb-note-actions {
+  display: inline-flex;
+  gap: 10px;
+}
+.wb-danger-link {
+  color: var(--danger);
+}
+.wb-note-body {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 0.92rem;
+  white-space: pre-wrap;
+}
+.wb-note-editor {
+  display: grid;
+  gap: 8px;
+}
+.wb-note-editor textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.5em 0.75em;
+  width: 100%;
+  resize: vertical;
+}
+.wb-note-editor-actions {
+  display: flex;
+  gap: 8px;
+}
+.wb-qa-actions {
+  margin-top: 6px;
+}
+.wb-qa-actions button:disabled {
+  color: var(--muted);
+  text-decoration: none;
+  cursor: default;
+}
+.wb-note-block {
+  display: grid;
+  gap: 6px;
+}
+.wb-inline-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.wb-card-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding-top: 2px;
+}
+.wb-footer-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  flex: none;
+}
+.wb-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 640px) {
+  .wb-card-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .wb-footer-sep {
+    display: none;
+  }
+}
+
+.page-title-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.page-title-actions .button,
+.page-title-actions .wb-sort {
+  min-height: 32px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+.button.tinted {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+  color: var(--accent);
+  font-weight: 600;
+}
+.button.tinted:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+}
+
+/* Sub-tabs: soft tint, no outer box (visually distinct from folder/tag .chip filters) */
+.subtabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.subtabs a,
+.subtabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.subtabs a:hover,
+.subtabs button:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.subtabs a.active,
+.subtabs button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 650;
 }

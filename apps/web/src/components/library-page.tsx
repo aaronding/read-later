@@ -4,15 +4,15 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { listFolders } from "@/lib/folders";
-import { lastPage, listArticles, type LibraryView } from "@/lib/library";
+import { lastPage, listArticles, parseLibrarySort, type LibraryView } from "@/lib/library";
 import { allTags } from "@/lib/tags";
 import { AddUrlForm } from "./add-url-form";
 import { ArticleCard } from "./article-card";
 import { isBusy } from "./article-status";
 import { AutoRefresh } from "./auto-refresh";
+import { LibrarySort } from "./library-sort";
 import { ListHistory } from "./reader-navigation";
 import { RefreshButton } from "./refresh-button";
-import { SearchForm } from "./search-form";
 
 export async function LibraryPage({
   view,
@@ -27,14 +27,20 @@ export async function LibraryPage({
   const page = Math.max(0, Number.parseInt(typeof params.page === "string" ? params.page : "0", 10) || 0);
   const folderId = typeof params.folder === "string" ? params.folder : undefined;
   const tag = typeof params.tag === "string" ? params.tag.slice(0, 60) : undefined;
+  const sort = parseLibrarySort(params.sort);
   const db = getDb();
   const [{ items, hasMore }, folders, tags] = await Promise.all([
-    listArticles(db, user.id, { view, query, page, folderId, tag }),
+    listArticles(db, user.id, { view, query, page, folderId, tag, sort }),
     listFolders(db, user.id),
     allTags(db, user.id),
   ]);
   const folder = folders.find((entry) => entry.id === folderId);
-  const keep = { ...(query ? { q: query } : {}), ...(folder ? { folder: folder.id } : {}), ...(tag ? { tag } : {}) };
+  const keep = {
+    ...(query ? { q: query } : {}),
+    ...(folder ? { folder: folder.id } : {}),
+    ...(tag ? { tag } : {}),
+    ...(sort !== "newest" ? { sort } : {}),
+  };
   const filtered = Boolean(query || folder || tag);
   const address = (at: number) => {
     const search = new URLSearchParams({ ...keep, ...(at > 0 ? { page: String(at) } : {}) }).toString();
@@ -71,9 +77,6 @@ export async function LibraryPage({
 
   return (
     <>
-      <div className="mobile-search">
-        <SearchForm query={query} id="search-mobile" />
-      </div>
       {params.saved && (
         <p className="notice success" role="status">
           {params.saved === "resaved"
@@ -84,10 +87,25 @@ export async function LibraryPage({
         </p>
       )}
       {params.shared === "nolink" && <p className="notice error">{t("notices.sharedNoLink")}</p>}
-      {view === "inbox" && !filtered && <AddUrlForm />}
+      <AddUrlForm />
       <div className="page-title">
         <div className="page-title-main">
-          <h1>{query ? t("searchView", { view }) : tCommon(view)}</h1>
+          {query ? (
+            <h1>{t("searchView", { view })}</h1>
+          ) : (
+            <nav className="subtabs" aria-label={t("sectionsLabel")}>
+              {(["inbox", "favorites", "archive"] as const).map((section) => (
+                <Link
+                  key={section}
+                  className={view === section ? "active" : undefined}
+                  href={`/${section}`}
+                  aria-current={view === section ? "page" : undefined}
+                >
+                  {tCommon(section)}
+                </Link>
+              ))}
+            </nav>
+          )}
           {filtered && (
             <span className="muted small">
               {t.rich("filterSummary", {
@@ -101,7 +119,15 @@ export async function LibraryPage({
             </span>
           )}
         </div>
-        <RefreshButton />
+        <div className="page-title-actions">
+          {view === "inbox" && (
+            <Link href="/triage" className="button small tinted">
+              {tCommon("triage")}
+            </Link>
+          )}
+          <LibrarySort view={view} sort={sort} keep={keep} />
+          <RefreshButton />
+        </div>
       </div>
       {(folders.length > 0 || tags.length > 0) && (
         <nav className="filters" aria-label={t("filtersLabel")}>

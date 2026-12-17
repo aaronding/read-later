@@ -22,6 +22,7 @@ const strong = (chunks: React.ReactNode) => <strong>{chunks}</strong>;
 export function OfflineSettings() {
   const t = useTranslations("Offline");
   const format = useFormatter();
+  const [supported, setSupported] = useState(false);
   const [articles, setArticles] = useState<KeptArticle[] | null>(null);
   const [autoKeep, setAutoKeep] = useState<AutoKeepLimit>(0);
   const [pendingActions, setPendingActions] = useState(0);
@@ -29,6 +30,7 @@ export function OfflineSettings() {
 
   useEffect(() => {
     if (!canKeep()) return;
+    setSupported(true);
     const load = () => {
       Promise.all([listKept(), getAutoKeepLimit(), listOfflineActions()])
         .then(([kept, limit, actions]) => {
@@ -69,7 +71,7 @@ export function OfflineSettings() {
       <p className="muted">{t.rich("settings.intro", { strong })}</p>
       {articles && <p>{t("settings.count", { count: articles.length, size })}</p>}
       {pendingActions > 0 && <p className="muted small">{t("pendingSync", { count: pendingActions })}</p>}
-      {canKeep() && (
+      {supported && (
         <div className="field">
           <label htmlFor="autoKeepLimit">{t("settings.autoKeepLabel")}</label>
           <select

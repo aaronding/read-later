@@ -11,6 +11,7 @@ import { exportToMarkdown, loadExport } from "@/lib/export";
 import { requestSummary } from "@/lib/jobs/handlers";
 import { processJobs } from "@/lib/jobs/process";
 import { listArticles } from "@/lib/library";
+import { updateSettings } from "@/lib/settings";
 import { refreshSearchVector } from "@/lib/search-index";
 import { MAX_TRANSLATION_RUNS_PER_SUMMARY, baseLanguage, translationTargets } from "@/lib/summarize/languages";
 import { setAnthropicClient, setGeminiClient } from "@/lib/summarize/summarize";
@@ -204,6 +205,7 @@ beforeEach(async () => {
   await db.delete(jobs);
   await db.delete(aiUsage);
   await db.delete(articles);
+  await updateSettings(db, "user-1", { defaultModel: "claude-haiku-5-5", translationModel: "claude-haiku-5-5" });
   const [article] = await db
     .insert(articles)
     .values({
@@ -263,14 +265,14 @@ describe("asking for a translation", () => {
   });
 
   it("uses the server-side refusal fallback on models that have it", async () => {
-    await db.update(summaries).set({ model: "claude-opus-5-5" }).where(eq(summaries.id, summary.id));
+    await updateSettings(db, "user-1", { translationModel: "claude-opus-5-5" });
     await requestTranslation(db, { userId: "user-1", summaryId: summary.id, language: "fr" });
     await processJobs({ db });
     expect(requests[0]).toMatchObject({ model: "claude-opus-5-5", fallbacks: "default", betas: ["server-side-fallback-2026-07-01"] });
   });
 
-  it("translates a Gemini summary with Gemini, counting thought tokens and naming GEMINI_API_KEY on auth failure", async () => {
-    await db.update(summaries).set({ model: "gemini-4-neon" }).where(eq(summaries.id, summary.id));
+  it("translates with the latest Gemini translation model even for an older Claude summary, counting thought tokens and naming GEMINI_API_KEY on auth failure", async () => {
+    await updateSettings(db, "user-1", { translationModel: "gemini-4-neon" });
     await requestTranslation(db, { userId: "user-1", summaryId: summary.id, language: "fr" });
     expect(await processJobs({ db })).toMatchObject({ succeeded: 1, failed: 0 });
     expect(requests).toEqual([]);

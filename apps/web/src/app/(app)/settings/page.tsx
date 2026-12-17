@@ -9,22 +9,21 @@ import {
   updateLocaleAction,
   updateSettingsAction,
 } from "@/app/actions";
-import { AppearancePicker } from "@/components/appearance-picker";
 import { ConfirmButton } from "@/components/confirm-button";
 import { CopyButton } from "@/components/copy-button";
 import { LocalDate } from "@/components/local-date";
 import { OfflineSettings } from "@/components/offline-settings";
+import { SettingsBackButton } from "@/components/settings-back-button";
 import { SignOutButton } from "@/components/sign-in-button";
 import { SubmitButton } from "@/components/submit-button";
 import { TokenForm } from "@/components/token-form";
-import { MODEL_INFO, SUMMARY_MODELS, availableModels } from "@/config/models";
+import { GEMINI_MODELS, MODEL_INFO, SUMMARY_MODELS, availableModels } from "@/config/models";
 import { getDb } from "@/db";
 import { HTML_LANG, LOCALES, LOCALE_NAMES } from "@/i18n/locales";
 import { getAllowance, renewalDate, shareValue } from "@/lib/allowance";
-import { isAdmin, requireUser } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import { listFolders } from "@/lib/folders";
 import { emailInboxDomain, formatInboxAddress, getActiveInboxAddress } from "@/lib/inbox-address";
-import { getSavedAppearance } from "@/lib/saved-appearance";
 import { getSettings } from "@/lib/settings";
 import { listApiTokens } from "@/lib/tokens";
 
@@ -37,33 +36,31 @@ export default async function SettingsPage() {
   const user = await requireUser("/settings");
   const db = getDb();
   const inboxDomain = emailInboxDomain();
-  const [settings, tokens, folders, appearance, allowance, inboxAddress] = await Promise.all([
+  const [settings, tokens, folders, allowance, inboxAddress] = await Promise.all([
     getSettings(db, user.id),
     listApiTokens(db, user.id),
     listFolders(db, user.id),
-    getSavedAppearance(),
     getAllowance(db, user.id),
     inboxDomain ? getActiveInboxAddress(db, user.id) : Promise.resolve(null),
   ]);
   const fullInboxAddress = inboxAddress ? formatInboxAddress(inboxAddress.localPart, inboxDomain) : null;
-  const [t, tCommon, tAppearance, format] = await Promise.all([
+  const [t, tCommon, format] = await Promise.all([
     getTranslations("Settings"),
     getTranslations("Common"),
-    getTranslations("Appearance"),
     getFormatter(),
   ]);
 
   const available = availableModels();
-  const selectableModels = available.includes(settings.defaultModel)
-    ? available
-    : SUMMARY_MODELS.filter((model) => available.includes(model) || model === settings.defaultModel);
-  const selectedComparison = new Set(settings.comparisonModels ?? available);
-  const comparisonCount = available.filter((model) => selectedComparison.has(model) || model === settings.defaultModel).length;
+  const optionsFor = (chosen: string) =>
+    available.includes(chosen as (typeof SUMMARY_MODELS)[number])
+      ? available
+      : SUMMARY_MODELS.filter((model) => available.includes(model) || model === chosen);
 
   return (
     <div className="settings">
       <div className="page-title">
         <h1>{tCommon("settings")}</h1>
+        <SettingsBackButton />
       </div>
 
       <section className="card" aria-labelledby="language-heading">
@@ -89,19 +86,8 @@ export default async function SettingsPage() {
         </form>
       </section>
 
-      <section className="card" aria-labelledby="appearance-heading">
-        <h2 id="appearance-heading">{tAppearance("title")}</h2>
-        <p className="muted">
-          {t.rich("appearanceIntro", {
-            system: tAppearance("themes.system"),
-            strong: (chunks) => <strong>{chunks}</strong>,
-          })}
-        </p>
-        <AppearancePicker saved={appearance} />
-      </section>
-
-      <section className="card" aria-labelledby="summaries-heading">
-        <h2 id="summaries-heading">{t("summaries.heading")}</h2>
+      <section className="card" aria-labelledby="ai-models-heading">
+        <h2 id="ai-models-heading">{t("summaries.heading")}</h2>
         {/* The share only: what the answers cost is the owner's to know. */}
         {allowance.limitUsd !== null && (
           <div className="allowance">
@@ -112,50 +98,59 @@ export default async function SettingsPage() {
         )}
         {/* Keyed by the saved settings, as the language form is. */}
         <form
-          key={`${settings.defaultModel}:${settings.comparisonMode}:${(settings.comparisonModels ?? []).join(",")}`}
+          key={`${settings.defaultModel}:${settings.translationModel}:${settings.qaModel}:${settings.wordbookModel}:${settings.youtubeModel}`}
           action={updateSettingsAction}
         >
           <div className="field">
             <label htmlFor="defaultModel">{t("summaries.defaultModel")}</label>
             <select id="defaultModel" name="defaultModel" defaultValue={settings.defaultModel}>
-              {selectableModels.map((model) => (
+              {optionsFor(settings.defaultModel).map((model) => (
                 <option key={model} value={model}>
                   {MODEL_INFO[model].label}
                 </option>
               ))}
             </select>
           </div>
-          {isAdmin(user) && (
-            <div className="field">
-              <label className="checkbox" style={{ fontWeight: 400 }}>
-                <input type="checkbox" name="comparisonMode" defaultChecked={settings.comparisonMode} />
-                <span>
-                  {t.rich("summaries.comparisonMode", {
-                    count: comparisonCount,
-                    strong: (chunks) => <strong>{chunks}</strong>,
-                  })}
-                </span>
-              </label>
-              {available.length > 1 && (
-                <fieldset className="comparison-models">
-                  <legend className="muted small">{t("summaries.comparisonModelsLabel")}</legend>
-                  <div className="comparison-models-list">
-                    {available.map((model) => (
-                      <label key={model} className="checkbox" style={{ fontWeight: 400 }}>
-                        <input
-                          type="checkbox"
-                          name="comparisonModels"
-                          value={model}
-                          defaultChecked={selectedComparison.has(model)}
-                        />
-                        <span>{MODEL_INFO[model].label}</span>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              )}
-            </div>
-          )}
+          <div className="field">
+            <label htmlFor="translationModel">{t("summaries.translationModel")}</label>
+            <select id="translationModel" name="translationModel" defaultValue={settings.translationModel}>
+              {optionsFor(settings.translationModel).map((model) => (
+                <option key={model} value={model}>
+                  {MODEL_INFO[model].label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="qaModel">{t("summaries.qaModel")}</label>
+            <select id="qaModel" name="qaModel" defaultValue={settings.qaModel}>
+              {optionsFor(settings.qaModel).map((model) => (
+                <option key={model} value={model}>
+                  {MODEL_INFO[model].label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="wordbookModel">{t("summaries.wordbookModel")}</label>
+            <select id="wordbookModel" name="wordbookModel" defaultValue={settings.wordbookModel}>
+              {optionsFor(settings.wordbookModel).map((model) => (
+                <option key={model} value={model}>
+                  {MODEL_INFO[model].label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="youtubeModel">{t("summaries.youtubeModel")}</label>
+            <select id="youtubeModel" name="youtubeModel" defaultValue={settings.youtubeModel}>
+              {GEMINI_MODELS.map((model) => (
+                <option key={model} value={model}>
+                  {MODEL_INFO[model].label}
+                </option>
+              ))}
+            </select>
+          </div>
           <SubmitButton className="button primary" pendingText={tCommon("saving")}>
             {tCommon("save")}
           </SubmitButton>

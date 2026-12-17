@@ -6,40 +6,96 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { originList } from "@/lib/reader-origin";
 import { BackLink } from "./reader-navigation";
 
+const ARTICLE_PREFIXES = ["/inbox", "/favorites", "/archive", "/triage", "/articles/"];
+
+function TabIcon({ children }: { children: React.ReactNode }) {
+  return (
+    <svg
+      width={16}
+      height={16}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {children}
+    </svg>
+  );
+}
+
+function ArticlesIcon() {
+  return (
+    <TabIcon>
+      <path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+      <path d="M8 9h8" />
+      <path d="M8 13h8" />
+      <path d="M8 17h5" />
+    </TabIcon>
+  );
+}
+
+function WordsIcon() {
+  return (
+    <TabIcon>
+      <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+      <path d="M9.5 11.5 12 6.5l2.5 5" />
+      <path d="M10.3 10h3.4" />
+    </TabIcon>
+  );
+}
+
+function AdminIcon() {
+  return (
+    <TabIcon>
+      <path d="M4 19h16" />
+      <path d="M7 15v-4" />
+      <path d="M12 15V7" />
+      <path d="M17 15v-6" />
+    </TabIcon>
+  );
+}
+
 const TABS = [
-  { href: "/inbox", label: "inbox" },
-  { href: "/triage", label: "triage" },
-  { href: "/favorites", label: "favorites" },
-  { href: "/archive", label: "archive" },
-  { href: "/settings", label: "settings" },
+  { href: "/inbox", label: "articles", icon: ArticlesIcon },
+  { href: "/words", label: "words", icon: WordsIcon },
 ] as const;
 
-/** Only admins (ADMIN_EMAILS) see the AI usage report and the feedback. */
-const ADMIN_TABS = [
-  { href: "/admin/usage", label: "usage" },
-  { href: "/admin/feedback", label: "feedback" },
-] as const;
+/** Only admins (ADMIN_EMAILS) see the Admin tab (AI usage report and feedback). */
+const ADMIN_TABS = [{ href: "/admin/usage", label: "admin", icon: AdminIcon }] as const;
 
 export function NavTabs({ admin = false }: { admin?: boolean }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const t = useTranslations("Library");
   const tCommon = useTranslations("Common");
-  // In the reader, the list it was opened from stays marked, and its tab goes back to it as it was left.
+  // In the reader, Articles stays marked and goes back to the list it was opened from.
   const origin = pathname.startsWith("/articles/") ? originList(searchParams.get("from")) : null;
+  const inArticles = ARTICLE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+
   return (
     <nav className="tabs" aria-label={t("sectionsLabel")}>
-      {[...TABS, ...(admin ? ADMIN_TABS : [])].map((tab) =>
-        tab.label === origin?.list ? (
-          <BackLink key={tab.href} href={origin.href} data-origin="">
-            {tCommon(tab.label)}
-          </BackLink>
-        ) : (
-          <Link key={tab.href} href={tab.href} aria-current={pathname.startsWith(tab.href) ? "page" : undefined}>
+      {[...TABS, ...(admin ? ADMIN_TABS : [])].map((tab) => {
+        const Icon = tab.icon;
+        if (tab.label === "articles" && origin) {
+          return (
+            <BackLink key={tab.href} href={origin.href} data-origin="">
+              <Icon />
+              {tCommon(tab.label)}
+            </BackLink>
+          );
+        }
+        const active = tab.label === "articles" ? inArticles : pathname.startsWith(tab.href);
+        return (
+          <Link key={tab.href} href={tab.href} aria-current={active ? "page" : undefined}>
+            <Icon />
             {tCommon(tab.label)}
           </Link>
-        ),
-      )}
+        );
+      })}
     </nav>
   );
 }

@@ -42,6 +42,13 @@ export function isSummaryModel(value: unknown): value is SummaryModel {
   return typeof value === "string" && (SUMMARY_MODELS as readonly string[]).includes(value);
 }
 
+/** Gemini models (used for YouTube transcription, which relies on Gemini's native video layer). */
+export const GEMINI_MODELS = SUMMARY_MODELS.filter((m) => MODEL_INFO[m].provider === "google");
+
+export function isGeminiModel(value: unknown): value is SummaryModel {
+  return isSummaryModel(value) && MODEL_INFO[value].provider === "google";
+}
+
 /** True when this provider's API key is configured in the environment. */
 export function isProviderConfigured(provider: ModelProvider): boolean {
   if (provider === "anthropic") return Boolean(process.env.ANTHROPIC_API_KEY?.trim());

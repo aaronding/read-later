@@ -30,7 +30,7 @@ import {
 import { decodeHtml, isHtmlContentType } from "@/lib/net/decode";
 import { FetchError, safeFetch, type SafeFetchResponse } from "@/lib/net/safe-fetch";
 import { refreshSearchVector } from "@/lib/search-index";
-import { getSettings, modelsForNewSave } from "@/lib/settings";
+import { getSettings } from "@/lib/settings";
 import { YOUTUBE_TRANSCRIBE_MODEL, transcribeYoutubeWithGemini } from "@/lib/summarize/gemini";
 import { SummaryError, summarizeArticle } from "@/lib/summarize/summarize";
 import { SUMMARY_TAG_LIMIT } from "@/lib/summarize/prompt";
@@ -394,12 +394,16 @@ export async function processArticle(db: Db, job: Job): Promise<void> {
     // player endpoints. When direct fetches return no captions, fall back to
     // Gemini's native YouTube URL support (using the low-cost TRANSCRIPT layer).
     if (!ytData || ytData.captions.length === 0) {
-      const allowance = await getAllowance(db, article.userId);
+      const [allowance, ytSettings] = await Promise.all([
+        getAllowance(db, article.userId),
+        getSettings(db, article.userId),
+      ]);
       if (!allowance.reached) {
         const allowAudioFallback =
           ytData?.durationSeconds != null && ytData.durationSeconds <= YOUTUBE_AUDIO_FALLBACK_MAX_SECONDS;
         const fromGemini = await transcribeYoutubeWithGemini({
           videoUrl: canonicalYoutubeUrl(ytId),
+          model: ytSettings.youtubeModel,
           allowAudioFallback,
           onAnswer: (usage) =>
             recordUsage(
@@ -409,7 +413,7 @@ export async function processArticle(db: Db, job: Job): Promise<void> {
                 articleId: article.id,
                 summaryId: null,
                 kind: "transcription",
-                model: YOUTUBE_TRANSCRIBE_MODEL,
+                model: ytSettings.youtubeModel,
               },
               usage,
             ),
@@ -544,28 +548,13 @@ export async function processArticle(db: Db, job: Job): Promise<void> {
     // A login page or an empty page has nothing worth summarizing.
     if (!wantSummaries) return;
 
-    // New content: an admin's save runs the models for a new save, plus any
-    // model that already summarized an earlier (preview) copy. Anyone else's
-    // runs only the summary they are shown, so comparing models stays an
-    // admin's cost.
+    // New or re-saved content always uses the user's latest summary model from Settings.
     const settings = await getSettings(tx, job.userId);
-    const [owner] = await tx.select({ email: users.email }).from(users).where(eq(users.id, job.userId)).limit(1);
-    const admin = isEmailAdmin(owner?.email);
-    const primary = isSummaryModel(article.summaryModel) ? article.summaryModel : settings.defaultModel;
+    const primary = settings.defaultModel;
     if (primary !== article.summaryModel) {
       await tx.update(articles).set({ summaryModel: primary }).where(eq(articles.id, article.id));
     }
-    const models = new Set<SummaryModel>(admin ? modelsForNewSave(settings, true) : [primary]);
-    if (admin) {
-      const earlier = await tx
-        .select({ model: summaries.model })
-        .from(summaries)
-        .where(eq(summaries.articleId, article.id));
-      for (const { model } of earlier) if (isSummaryModel(model)) models.add(model);
-    }
-    for (const model of models) {
-      await requestSummary(tx, { userId: job.userId, articleId: article.id, model });
-    }
+    await requestSummary(tx, { userId: job.userId, articleId: article.id, model: primary });
   });
 }
 

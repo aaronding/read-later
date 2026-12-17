@@ -102,30 +102,29 @@ describe("admin checks", () => {
     expect(await queuedModels()).toEqual(["claude-opus-5-5"]);
   });
 
-  it("keeps comparison mode and model subset off in Settings for anyone but an admin", async () => {
+  it("saves per-feature AI models in Settings", async () => {
     const { updateSettingsAction } = await import("@/app/actions");
     const { getSettings } = await import("@/lib/settings");
-    const settings = form({ defaultModel: "claude-haiku-5-5", comparisonMode: "on" });
-    settings.append("comparisonModels", "claude-haiku-5-5");
-    settings.append("comparisonModels", "gemini-4-neon");
-    await updateSettingsAction(settings);
-    expect(await getSettings(db, "user-1")).toMatchObject({ comparisonMode: false, comparisonModels: null });
-    asAdmin();
+    const settings = form({
+      defaultModel: "gemini-4-neon",
+      translationModel: "gemini-4-hydrogen",
+      qaModel: "gemini-4-hydrogen",
+      wordbookModel: "gemini-4-hydrogen",
+    });
     await updateSettingsAction(settings);
     expect(await getSettings(db, "user-1")).toMatchObject({
-      comparisonMode: true,
-      comparisonModels: ["claude-haiku-5-5", "gemini-4-neon"],
+      defaultModel: "gemini-4-neon",
+      translationModel: "gemini-4-hydrogen",
+      qaModel: "gemini-4-hydrogen",
+      wordbookModel: "gemini-4-hydrogen",
     });
   });
 
-  it("retries only the summary someone is shown, and every failed one for an admin", async () => {
+  it("retries a failed summary with the user's latest default model", async () => {
     const { retryAction } = await import("@/app/actions");
+    const { updateSettings } = await import("@/lib/settings");
+    await updateSettings(db, "user-1", { defaultModel: "gemini-4-neon" });
     await retryAction(form({ id: articleId }));
-    expect(await queuedModels()).toEqual(["claude-haiku-5-5"]);
-
-    await db.delete(jobs);
-    asAdmin();
-    await retryAction(form({ id: articleId }));
-    expect(await queuedModels()).toEqual(["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"]);
+    expect(await queuedModels()).toEqual(["gemini-4-neon"]);
   });
 });

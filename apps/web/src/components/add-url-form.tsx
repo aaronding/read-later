@@ -1,17 +1,24 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useActionState, useEffect, useRef } from "react";
 import { saveUrlAction, type SaveUrlState } from "@/app/actions";
 
 export function AddUrlForm() {
   const [state, action, pending] = useActionState<SaveUrlState, FormData>(saveUrlAction, { ok: true, message: "" });
   const input = useRef<HTMLInputElement>(null);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const t = useTranslations("Library");
   const tCommon = useTranslations("Common");
   useEffect(() => {
-    if (state.ok && state.message && input.current) input.current.value = "";
-  }, [state]);
+    if (state.ok && state.message) {
+      if (input.current) input.current.value = "";
+      if (searchParams.get("q")) router.replace(pathname);
+    }
+  }, [state, pathname, router, searchParams]);
   return (
     <form action={action}>
       <div className="add-url">

@@ -18,6 +18,7 @@ export const DISALLOWED_PATHS = [
   "/triage",
   "/favorites",
   "/archive",
+  "/words",
   "/articles/",
   "/settings",
   "/admin/",

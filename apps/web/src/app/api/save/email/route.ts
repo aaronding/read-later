@@ -10,7 +10,7 @@ import { MIN_SUMMARY_WORDS, requestSummary } from "@/lib/jobs/handlers";
 import { scheduleJobProcessing } from "@/lib/jobs/schedule";
 import { maxHtmlBytes, rememberUrls } from "@/lib/save";
 import { refreshSearchVector } from "@/lib/search-index";
-import { getSettings, modelsForNewSave } from "@/lib/settings";
+import { getSettings } from "@/lib/settings";
 
 export const maxDuration = 300;
 
@@ -123,9 +123,7 @@ export async function POST(request: Request): Promise<Response> {
     await rememberUrls(tx, row, [normalizedUrl]);
     await refreshSearchVector(tx, row.id);
     if (wantSummaries) {
-      for (const model of modelsForNewSave(settings, admin)) {
-        await requestSummary(tx, { userId: owner.userId, articleId: row.id, model });
-      }
+      await requestSummary(tx, { userId: owner.userId, articleId: row.id, model: settings.defaultModel });
     }
     return row;
   });
