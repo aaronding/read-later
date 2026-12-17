@@ -2,13 +2,52 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { WordStatus } from "@/db/schema";
 import { fuzzyMatches } from "@/lib/fuzzy";
 import type { SerializedWordEntry } from "@/lib/wordbook";
 import type { WordLookupResult } from "@/lib/wordbook-ai";
 import { speakWord, type WordbookPrefs } from "@/lib/wordbook-prefs";
+import { TrashIcon } from "./icons";
 import { RefreshButton } from "./refresh-button";
+import { SortMenu } from "./sort-menu";
+
+const WORD_SORT_OPTIONS = [
+  { value: "recent", label: "Recent" },
+  { value: "lookups", label: "Most looked up" },
+  { value: "alpha", label: "A–Z" },
+] as const;
+
+function NoteIcon() {
+  return (
+    <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
+function FollowUpIcon() {
+  return (
+    <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </svg>
+  );
+}
+
+function KnownIcon({ known }: { known: boolean }) {
+  return known ? (
+    <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 3v5h5" />
+    </svg>
+  ) : (
+    <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="m8.5 12.5 2.5 2.5 4.5-5" />
+    </svg>
+  );
+}
 
 function renderPronunciation(
   word: { ipaUs?: string | null; ipaUk?: string | null; respelling?: string | null },
@@ -38,8 +77,17 @@ export function WordbookView({
   initialQuery?: string;
 }) {
   const router = useRouter();
-  const [prefs] = useState<WordbookPrefs>(initialPrefs);
+  const [prefs, setPrefs] = useState<WordbookPrefs>(initialPrefs);
   const [words, setWords] = useState<SerializedWordEntry[]>(initialWords);
+
+  // Sync server refreshes (e.g. Refresh button after adding a word on another device).
+  useEffect(() => {
+    setWords(initialWords);
+  }, [initialWords]);
+
+  useEffect(() => {
+    setPrefs(initialPrefs);
+  }, [initialPrefs]);
   const [input, setInput] = useState("");
   const [lookingUp, setLookingUp] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
@@ -498,16 +546,12 @@ export function WordbookView({
           >
             Review ({learningWords.length})
           </button>
-          <select
-            className="wb-sort"
+          <SortMenu
+            label="Sort words"
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as "recent" | "lookups" | "alpha")}
-            aria-label="Sort words"
-          >
-            <option value="recent">Recent</option>
-            <option value="lookups">Most looked up</option>
-            <option value="alpha">A–Z</option>
-          </select>
+            options={WORD_SORT_OPTIONS}
+            onChange={(next) => setSortBy(next)}
+          />
           <RefreshButton />
         </div>
       </div>
@@ -768,7 +812,7 @@ export function WordbookView({
                       </form>
                     )}
 
-                    {/* Compact footer: unified ghost buttons, 1 row with separator on desktop, 2 rows on mobile */}
+                    {/* Compact footer: unified ghost buttons with icons, 1 row on desktop, 2 rows on mobile */}
                     <div className="wb-card-footer">
                       {((!word.note && editingNoteId !== word.id) || openFollowUpId !== word.id) && (
                         <>
@@ -779,7 +823,8 @@ export function WordbookView({
                                 className="button small ghost"
                                 onClick={() => startEditNote(word)}
                               >
-                                + Add note
+                                <NoteIcon />
+                                Add note
                               </button>
                             )}
                             {openFollowUpId !== word.id && (
@@ -788,7 +833,8 @@ export function WordbookView({
                                 className="button small ghost"
                                 onClick={() => setOpenFollowUpId(word.id)}
                               >
-                                + Ask follow-up
+                                <FollowUpIcon />
+                                Ask follow-up
                               </button>
                             )}
                           </div>
@@ -801,6 +847,7 @@ export function WordbookView({
                           className="button small ghost"
                           onClick={() => void toggleStatus(word)}
                         >
+                          <KnownIcon known={word.status === "known"} />
                           {word.status === "learning" ? "Mark known" : "Move to learning"}
                         </button>
                         <button
@@ -808,6 +855,7 @@ export function WordbookView({
                           className="button small ghost danger"
                           onClick={() => void deleteWord(word.id)}
                         >
+                          <TrashIcon />
                           Delete
                         </button>
                       </div>
