@@ -113,7 +113,7 @@ For kind="word":
 - "examples": 2 natural, everyday English sentences using the expression.
 - "contrast": optional 1-line comparison with commonly confused words (e.g., "vs. sequel (continues the main story) · vs. reboot (restarts from scratch)") — omit if not helpful.
 - "collocations": 1–3 common usage patterns (e.g., "a spinoff of …", "spin off a division").
-- "tags": 1–3 short lowercase tags (no # prefix), preferring existing tags when relevant.
+- "tags": 1–3 short lowercase topic or usage tags (no # prefix, e.g., "business", "tv-film", "idiom", "phrasal-verb", "everyday", "tech"), preferring existing tags when relevant. NEVER use grammatical part-of-speech tags like "noun", "verb", "adjective", or "adverb".
 
 For kind="question":
 - "answer": a concise, direct, helpful answer (2–4 sentences, clear English${secondLangLabel ? `, with brief ${secondLangLabel} glosses in parentheses where helpful` : ""}).

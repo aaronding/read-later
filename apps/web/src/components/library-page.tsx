@@ -12,7 +12,6 @@ import { isBusy } from "./article-status";
 import { AutoRefresh } from "./auto-refresh";
 import { LibrarySort } from "./library-sort";
 import { ListHistory } from "./reader-navigation";
-import { RefreshButton } from "./refresh-button";
 
 export async function LibraryPage({
   view,
@@ -27,10 +26,10 @@ export async function LibraryPage({
   const page = Math.max(0, Number.parseInt(typeof params.page === "string" ? params.page : "0", 10) || 0);
   const folderId = typeof params.folder === "string" ? params.folder : undefined;
   const tag = typeof params.tag === "string" ? params.tag.slice(0, 60) : undefined;
-  const sort = parseLibrarySort(params.sort);
+  const { sort, dir } = parseLibrarySort(params.sort, params.dir);
   const db = getDb();
   const [{ items, hasMore }, folders, tags] = await Promise.all([
-    listArticles(db, user.id, { view, query, page, folderId, tag, sort }),
+    listArticles(db, user.id, { view, query, page, folderId, tag, sort, dir }),
     listFolders(db, user.id),
     allTags(db, user.id),
   ]);
@@ -39,7 +38,7 @@ export async function LibraryPage({
     ...(query ? { q: query } : {}),
     ...(folder ? { folder: folder.id } : {}),
     ...(tag ? { tag } : {}),
-    ...(sort !== "newest" ? { sort } : {}),
+    ...(sort !== "date" || dir !== "desc" ? { sort, dir } : {}),
   };
   const filtered = Boolean(query || folder || tag);
   const address = (at: number) => {
@@ -125,8 +124,7 @@ export async function LibraryPage({
               {tCommon("triage")}
             </Link>
           )}
-          <LibrarySort view={view} sort={sort} keep={keep} />
-          <RefreshButton />
+          <LibrarySort view={view} sort={sort} dir={dir} keep={keep} />
         </div>
       </div>
       {(folders.length > 0 || tags.length > 0) && (

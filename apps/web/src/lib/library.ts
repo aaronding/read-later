@@ -11,10 +11,16 @@ import { getSettings } from "@/lib/settings";
 // Every query here takes the user id and filters on it.
 
 export type LibraryView = "inbox" | "favorites" | "archive";
-export type LibrarySortOrder = "newest" | "oldest" | "title";
+export type LibrarySortField = "date" | "title";
+export type LibrarySortDir = "asc" | "desc";
 
-export function parseLibrarySort(value: unknown): LibrarySortOrder {
-  return value === "oldest" || value === "title" ? value : "newest";
+export function parseLibrarySort(sort: unknown, dir: unknown): { sort: LibrarySortField; dir: LibrarySortDir } {
+  // Support legacy ?sort=oldest cleanly as date + asc.
+  if (sort === "oldest") return { sort: "date", dir: "asc" };
+  const field: LibrarySortField = sort === "title" ? "title" : "date";
+  const direction: LibrarySortDir =
+    dir === "asc" || dir === "desc" ? dir : field === "title" ? "asc" : "desc";
+  return { sort: field, dir: direction };
 }
 
 export interface ArticleListItem {
@@ -100,7 +106,8 @@ export interface ListOptions {
   page?: number;
   folderId?: string;
   tag?: string;
-  sort?: LibrarySortOrder;
+  sort?: LibrarySortField;
+  dir?: LibrarySortDir;
 }
 
 /** Which of the user's articles a list holds, and, for a search, how well each matches. */
@@ -123,16 +130,18 @@ function listFilter(userId: string, { view, query, folderId, tag }: ListOptions)
 export async function listArticles(
   db: Db,
   userId: string,
-  { page = 0, sort = "newest", ...options }: ListOptions,
+  { page = 0, sort = "date", dir = "desc", ...options }: ListOptions,
 ): Promise<{ items: ArticleListItem[]; hasMore: boolean }> {
   const { view } = options;
   const { where, rank } = listFilter(userId, options);
+  const titleExpr = sql`lower(coalesce(${articles.title}, ${articles.url}))`;
+  const dateCol = view === "archive" ? articles.archivedAt : articles.savedAt;
   const sortOrder =
-    sort === "oldest"
-      ? [view === "archive" ? asc(articles.archivedAt) : asc(articles.savedAt), asc(articles.createdAt)]
-      : sort === "title"
-        ? [asc(sql`lower(coalesce(${articles.title}, ${articles.url}))`), desc(articles.savedAt)]
-        : [view === "archive" ? desc(articles.archivedAt) : desc(articles.savedAt), desc(articles.createdAt)];
+    sort === "title"
+      ? [dir === "asc" ? asc(titleExpr) : desc(titleExpr), desc(articles.savedAt)]
+      : dir === "asc"
+        ? [asc(dateCol), asc(articles.createdAt)]
+        : [desc(dateCol), desc(articles.createdAt)];
   const order = [...(rank ? [desc(rank)] : []), ...sortOrder];
 
   const rows = await db

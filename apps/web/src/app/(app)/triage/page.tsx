@@ -5,7 +5,6 @@ import { triageAction } from "@/app/actions";
 import { ArticleStatus, isBusy } from "@/components/article-status";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ListHistory } from "@/components/reader-navigation";
-import { RefreshButton } from "@/components/refresh-button";
 import { SiteIcon } from "@/components/site-icon";
 import { SubmitButton } from "@/components/submit-button";
 import { SummaryBody } from "@/components/summary-card";
@@ -38,7 +37,6 @@ export default async function TriagePage() {
             <Link href="/inbox" className="button small">
               ← {tCommon("inbox")}
             </Link>
-            <RefreshButton />
           </div>
         </div>
         <p className="empty">{t.rich("allCaughtUp", { inbox: (chunks) => <Link href="/inbox">{chunks}</Link> })}</p>
@@ -64,7 +62,6 @@ export default async function TriagePage() {
           <Link href="/inbox" className="button small">
             ← {tCommon("inbox")}
           </Link>
-          <RefreshButton />
         </div>
       </div>
       <section className="card triage-card">

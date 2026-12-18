@@ -1,6 +1,5 @@
 import { cache } from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ArticleQA } from "@/components/article-qa";
@@ -133,7 +132,6 @@ export default async function ReaderPage({ params, searchParams }: Props) {
 
       {ready ? (
         <SummaryCard
-          articleId={article.id}
           summary={ready}
           admin={admin}
           translations={<SummaryTranslations summary={ready} translations={translations} runsLeft={runsLeft} paused={allowance.reached} />}
@@ -141,14 +139,8 @@ export default async function ReaderPage({ params, searchParams }: Props) {
           <SuggestedTags articleId={article.id} userId={user.id} suggestions={ready.suggestedTags ?? []} />
         </SummaryCard>
       ) : (
-        article.status === "ready" && (
-          (found.summaries.length === 0 || admin) && (
-            <p className="muted small">
-              {found.summaries.length === 0 && t("noSummary")}{" "}
-              {admin && <Link href={`/articles/${article.id}/compare`}>{tCommon("compareModels")}</Link>}
-            </p>
-          )
-        )
+        article.status === "ready" &&
+        found.summaries.length === 0 && <p className="muted small">{t("noSummary")}</p>
       )}
 
       {article.textContent?.trim() && (

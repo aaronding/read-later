@@ -62,7 +62,7 @@ describe("wordbook entries", () => {
       respelling: "SPIN-off",
       meaning: "A show or product derived from an existing one.",
       secondLangGloss: "衍生剧",
-      tags: ["TV-Film"],
+      tags: ["TV-Film", "noun", "verb"],
       note: "Heard on podcast",
     });
     expect(first.existed).toBe(false);

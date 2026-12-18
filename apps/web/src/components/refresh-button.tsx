@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { RefreshIcon } from "./icons";
 
-/** Reloads the current list of articles from the server without a full page reload. */
+/** Shared top-bar icon button that reloads the current page from the server. */
 export function RefreshButton() {
   const t = useTranslations("Common");
   const router = useRouter();
@@ -32,13 +32,14 @@ export function RefreshButton() {
   return (
     <button
       type="button"
-      className={`button small ghost refresh-button${busy ? " refreshing" : ""}`}
+      className={`button topbar-refresh-button refresh-button${busy ? " refreshing" : ""}`}
       onClick={refresh}
       disabled={isPending}
       aria-busy={isPending}
+      aria-label={t("refresh")}
+      title={t("refresh")}
     >
-      <RefreshIcon size={15} />
-      <span>{t("refresh")}</span>
+      <RefreshIcon size={18} />
     </button>
   );
 }

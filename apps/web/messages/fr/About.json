@@ -1,7 +1,13 @@
 {
   "About": {
     "title": "À propos de {app}",
-    "intro": "Une application de lecture différée dans l’esprit de Pocket. Enregistrez un article : {app} garde son lien, une copie épurée et un court résumé écrit par l’IA, pour savoir en un instant s’il faut le lire maintenant, plus tard ou pas du tout.",
+    "intro": "Une application personnelle de lecture différée et un carnet de vocabulaire. Enregistrez des articles, des newsletters et des vidéos YouTube pour conserver une copie épurée avec résumés IA, traductions, questions-réponses et carnet de mots intégré.",
+    "features": {
+      "heading": "Ce qu’elle propose",
+      "read": "<strong>Lire.</strong> Enregistrez des liens depuis le web, les extensions de navigateur, le raccourci Safari, le menu Partager d’Android ou une adresse e-mail dédiée aux newsletters. Lisez sans distraction avec des thèmes, des polices et un mode hors ligne.",
+      "ai": "<strong>Outils de lecture IA.</strong> Obtenez un résumé concis et les points clés, traduisez les résumés et posez des questions sur n’importe quel article, avec un modèle d’IA configurable par fonctionnalité.",
+      "words": "<strong>Mots.</strong> Recherchez des mots ou expressions en lisant ou directement dans votre carnet, avec explications, prononciation, notes en seconde langue en option, notes personnelles, mode révision et export."
+    },
     "feedback": {
       "heading": "Contact",
       "label": "Votre message",

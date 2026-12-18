@@ -12,6 +12,7 @@ import { MobileSearchToggle } from "./mobile-search-toggle";
 import { NavTabs } from "./nav-tabs";
 import { OfflineSupport } from "./offline-support";
 import { ReaderSelectionBubble } from "./reader-selection-bubble";
+import { RefreshButton } from "./refresh-button";
 import { SettingsButton } from "./settings-button";
 import { VisitorPreferences } from "./visitor-preferences";
 
@@ -47,6 +48,7 @@ export async function AppShell({ user, children }: { user: SessionUser; children
             <Logo size={28} />
             {APP_NAME}
           </Link>
+          <RefreshButton />
           <MobileSearchToggle />
           <AppearanceMenu saved={appearance} />
           <SettingsButton />

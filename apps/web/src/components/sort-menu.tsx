@@ -1,23 +1,54 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CheckIcon } from "./icons";
+
+export type SortDirection = "asc" | "desc";
 
 export interface SortOption<T extends string> {
   value: T;
   label: string;
 }
 
+function SortArrow({ dir, size = 14 }: { dir: SortDirection; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {dir === "asc" ? (
+        <>
+          <path d="M12 19V5" />
+          <path d="m6 11 6-6 6 6" />
+        </>
+      ) : (
+        <>
+          <path d="M12 5v14" />
+          <path d="m18 13-6 6-6-6" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export function SortMenu<T extends string>({
   value,
+  dir,
   options,
   label = "Sort",
   onChange,
 }: {
   value: T;
+  dir: SortDirection;
   options: readonly SortOption<T>[];
   label?: string;
-  onChange: (next: T) => void;
+  onChange: (nextValue: T, nextDir: SortDirection) => void;
 }) {
   const [open, setOpen] = useState(false);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -46,7 +77,7 @@ export function SortMenu<T extends string>({
       <button
         type="button"
         className="button small sort-menu-trigger"
-        aria-label={label}
+        aria-label={`${label}: ${active?.label} (${dir === "asc" ? "ascending" : "descending"})`}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
@@ -67,6 +98,9 @@ export function SortMenu<T extends string>({
           <path d="M10 18h4" />
         </svg>
         <span>{active?.label}</span>
+        <span className="sort-menu-dir" aria-hidden="true">
+          <SortArrow dir={dir} size={13} />
+        </span>
         <svg
           className="sort-menu-chevron"
           width={12}
@@ -95,12 +129,19 @@ export function SortMenu<T extends string>({
                   aria-checked={selected}
                   className={`sort-menu-item${selected ? " active" : ""}`}
                   onClick={() => {
+                    const nextDir: SortDirection = selected
+                      ? dir === "asc"
+                        ? "desc"
+                        : "asc"
+                      : "asc";
+                    onChange(opt.value, nextDir);
                     setOpen(false);
-                    if (!selected) onChange(opt.value);
                   }}
                 >
-                  <span className="sort-menu-check">{selected && <CheckIcon />}</span>
-                  <span>{opt.label}</span>
+                  <span className="sort-menu-check" aria-hidden="true">
+                    {selected && <SortArrow dir={dir} size={14} />}
+                  </span>
+                  <span className="sort-menu-label">{opt.label}</span>
                 </button>
               </li>
             );
