@@ -11,6 +11,8 @@
       "qaModel": "文章问答",
       "wordbookModel": "生词本",
       "youtubeModel": "YouTube 字幕转录（仅 Gemini）",
+      "defaultOption": "默认（{model}）",
+      "unavailableNotice": "先前选择的模型（{models}）已不可用，系统已自动切换为默认模型。",
       "allowance": "本月你已用掉 {share, number, percent} 的 AI 额度（用于摘要和翻译），将于 {date} 恢复。",
       "allowanceModels": "每篇摘要用 Haiku 会少用一些额度，用 Opus 则会多用一些。"
     },

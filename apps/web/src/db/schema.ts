@@ -551,11 +551,77 @@ export const wordbookEntries = pgTable(
   ],
 );
 
+export type ModelVisibility = "discovered" | "admin" | "public" | "retired";
+export type AiFeature = "summary" | "translation" | "qa" | "wordbook" | "youtube";
+export type ModelHistoryEventType = "fetched" | "visibility" | "default" | "pricing" | "replaced" | "unavailable";
+
+// Catalog of AI models fetched from vendors or seeded at install time.
+// Retired rows stay here so historical usage reports keep readable labels.
+export const aiModels = pgTable(
+  "ai_models",
+  {
+    id: text("id").primaryKey(),
+    provider: text("provider").notNull(),
+    label: text("label").notNull(),
+    shortLabel: text("short_label").notNull(),
+    visibility: text("visibility").$type<ModelVisibility>().notNull().default("discovered"),
+    supportsVideo: boolean("supports_video").notNull().default(false),
+    serverFallback: boolean("server_fallback").notNull().default(false),
+    inputPriceUsd: numeric("input_price_usd", { precision: 12, scale: 6, mode: "number" }),
+    outputPriceUsd: numeric("output_price_usd", { precision: 12, scale: 6, mode: "number" }),
+    longPromptOverTokens: integer("long_prompt_over_tokens"),
+    longPromptInputPriceUsd: numeric("long_prompt_input_price_usd", { precision: 12, scale: 6, mode: "number" }),
+    longPromptOutputPriceUsd: numeric("long_prompt_output_price_usd", { precision: 12, scale: 6, mode: "number" }),
+    available: boolean("available").notNull().default(true),
+    replacedByModelId: text("replaced_by_model_id"),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    retiredAt: timestamp("retired_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("ai_models_visibility_idx").on(t.visibility), index("ai_models_provider_idx").on(t.provider)],
+);
+
+// Per-feature default model selected by admins. Users who pick "Default"
+// (stored as null in user_settings) or whose saved model becomes unavailable
+// resolve to these rows.
+export const aiModelDefaults = pgTable("ai_model_defaults", {
+  feature: text("feature").$type<AiFeature>().primaryKey(),
+  modelId: text("model_id")
+    .notNull()
+    .references(() => aiModels.id),
+  updatedBy: text("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
+// Audit log of model catalog lifecycle changes (fetches, visibility changes,
+// default rotations, pricing edits, bulk replacements, missing models).
+export const aiModelHistory = pgTable(
+  "ai_model_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventType: text("event_type").$type<ModelHistoryEventType>().notNull(),
+    modelId: text("model_id"),
+    summary: text("summary").notNull(),
+    details: jsonb("details").$type<Record<string, unknown>>(),
+    actorEmail: text("actor_email"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ai_model_history_created_at_idx").on(t.createdAt.desc())],
+);
+
 export type Article = typeof articles.$inferSelect;
 export type Summary = typeof summaries.$inferSelect;
 export type SummaryTranslation = typeof summaryTranslations.$inferSelect;
 export type ArticleQuestion = typeof articleQuestions.$inferSelect;
 export type AiUsage = typeof aiUsage.$inferSelect;
+export type AiModel = typeof aiModels.$inferSelect;
+export type AiModelDefault = typeof aiModelDefaults.$inferSelect;
+export type AiModelHistoryRow = typeof aiModelHistory.$inferSelect;
 export type Job = typeof jobs.$inferSelect;
 export type ApiToken = typeof apiTokens.$inferSelect;
 export type InboxAddress = typeof inboxAddresses.$inferSelect;

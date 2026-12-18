@@ -17,14 +17,13 @@ import { SettingsBackButton } from "@/components/settings-back-button";
 import { SignOutButton } from "@/components/sign-in-button";
 import { SubmitButton } from "@/components/submit-button";
 import { TokenForm } from "@/components/token-form";
-import { GEMINI_MODELS, MODEL_INFO, SUMMARY_MODELS, availableModels } from "@/config/models";
 import { getDb } from "@/db";
 import { HTML_LANG, LOCALES, LOCALE_NAMES } from "@/i18n/locales";
 import { getAllowance, renewalDate, shareValue } from "@/lib/allowance";
-import { requireUser } from "@/lib/auth";
+import { isAdmin, requireUser } from "@/lib/auth";
 import { listFolders } from "@/lib/folders";
 import { emailInboxDomain, formatInboxAddress, getActiveInboxAddress } from "@/lib/inbox-address";
-import { getSettings } from "@/lib/settings";
+import { getSettings, getSettingsView } from "@/lib/settings";
 import { listApiTokens } from "@/lib/tokens";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -36,8 +35,9 @@ export default async function SettingsPage() {
   const user = await requireUser("/settings");
   const db = getDb();
   const inboxDomain = emailInboxDomain();
-  const [settings, tokens, folders, allowance, inboxAddress] = await Promise.all([
+  const [settings, modelView, tokens, folders, allowance, inboxAddress] = await Promise.all([
     getSettings(db, user.id),
+    getSettingsView(db, user.id, { isAdmin: isAdmin(user) }),
     listApiTokens(db, user.id),
     listFolders(db, user.id),
     getAllowance(db, user.id),
@@ -50,11 +50,16 @@ export default async function SettingsPage() {
     getFormatter(),
   ]);
 
-  const available = availableModels();
-  const optionsFor = (chosen: string) =>
-    available.includes(chosen as (typeof SUMMARY_MODELS)[number])
-      ? available
-      : SUMMARY_MODELS.filter((model) => available.includes(model) || model === chosen);
+  const unavailableFeatures = new Set(modelView.unavailableCategories.map((c) => c.feature));
+  const selectValueFor = (saved: string | null, feature: "summary" | "translation" | "qa" | "wordbook" | "youtube") =>
+    !saved || unavailableFeatures.has(feature) ? "default" : saved;
+  const formKey = [
+    modelView.selected.defaultModel ?? "default",
+    modelView.selected.translationModel ?? "default",
+    modelView.selected.qaModel ?? "default",
+    modelView.selected.wordbookModel ?? "default",
+    modelView.selected.youtubeModel ?? "default",
+  ].join(":");
 
   return (
     <div className="settings">
@@ -96,57 +101,92 @@ export default async function SettingsPage() {
             <p className="muted small">{t("summaries.allowanceModels")}</p>
           </div>
         )}
+        {modelView.unavailableCategories.length > 0 && (
+          <p className="muted small" role="status">
+            {t("summaries.unavailableNotice", {
+              models: modelView.unavailableCategories.map((item) => item.modelId).join(", "),
+            })}
+          </p>
+        )}
         {/* Keyed by the saved settings, as the language form is. */}
-        <form
-          key={`${settings.defaultModel}:${settings.translationModel}:${settings.qaModel}:${settings.wordbookModel}:${settings.youtubeModel}`}
-          action={updateSettingsAction}
-        >
+        <form key={formKey} action={updateSettingsAction}>
           <div className="field">
             <label htmlFor="defaultModel">{t("summaries.defaultModel")}</label>
-            <select id="defaultModel" name="defaultModel" defaultValue={settings.defaultModel}>
-              {optionsFor(settings.defaultModel).map((model) => (
-                <option key={model} value={model}>
-                  {MODEL_INFO[model].label}
+            <select
+              id="defaultModel"
+              name="defaultModel"
+              defaultValue={selectValueFor(modelView.selected.defaultModel, "summary")}
+            >
+              <option value="default">{t("summaries.defaultOption", { model: modelView.defaultLabels.summary })}</option>
+              {modelView.selectableModels.map((model) => (
+                <option key={model.id} value={model.id}>
+                  {model.label}
                 </option>
               ))}
             </select>
           </div>
           <div className="field">
             <label htmlFor="translationModel">{t("summaries.translationModel")}</label>
-            <select id="translationModel" name="translationModel" defaultValue={settings.translationModel}>
-              {optionsFor(settings.translationModel).map((model) => (
-                <option key={model} value={model}>
-                  {MODEL_INFO[model].label}
+            <select
+              id="translationModel"
+              name="translationModel"
+              defaultValue={selectValueFor(modelView.selected.translationModel, "translation")}
+            >
+              <option value="default">
+                {t("summaries.defaultOption", { model: modelView.defaultLabels.translation })}
+              </option>
+              {modelView.selectableModels.map((model) => (
+                <option key={model.id} value={model.id}>
+                  {model.label}
                 </option>
               ))}
             </select>
           </div>
           <div className="field">
             <label htmlFor="qaModel">{t("summaries.qaModel")}</label>
-            <select id="qaModel" name="qaModel" defaultValue={settings.qaModel}>
-              {optionsFor(settings.qaModel).map((model) => (
-                <option key={model} value={model}>
-                  {MODEL_INFO[model].label}
+            <select
+              id="qaModel"
+              name="qaModel"
+              defaultValue={selectValueFor(modelView.selected.qaModel, "qa")}
+            >
+              <option value="default">{t("summaries.defaultOption", { model: modelView.defaultLabels.qa })}</option>
+              {modelView.selectableModels.map((model) => (
+                <option key={model.id} value={model.id}>
+                  {model.label}
                 </option>
               ))}
             </select>
           </div>
           <div className="field">
             <label htmlFor="wordbookModel">{t("summaries.wordbookModel")}</label>
-            <select id="wordbookModel" name="wordbookModel" defaultValue={settings.wordbookModel}>
-              {optionsFor(settings.wordbookModel).map((model) => (
-                <option key={model} value={model}>
-                  {MODEL_INFO[model].label}
+            <select
+              id="wordbookModel"
+              name="wordbookModel"
+              defaultValue={selectValueFor(modelView.selected.wordbookModel, "wordbook")}
+            >
+              <option value="default">
+                {t("summaries.defaultOption", { model: modelView.defaultLabels.wordbook })}
+              </option>
+              {modelView.selectableModels.map((model) => (
+                <option key={model.id} value={model.id}>
+                  {model.label}
                 </option>
               ))}
             </select>
           </div>
           <div className="field">
             <label htmlFor="youtubeModel">{t("summaries.youtubeModel")}</label>
-            <select id="youtubeModel" name="youtubeModel" defaultValue={settings.youtubeModel}>
-              {GEMINI_MODELS.map((model) => (
-                <option key={model} value={model}>
-                  {MODEL_INFO[model].label}
+            <select
+              id="youtubeModel"
+              name="youtubeModel"
+              defaultValue={selectValueFor(modelView.selected.youtubeModel, "youtube")}
+            >
+              <option value="default">
+                {t("summaries.defaultOption", { model: modelView.defaultLabels.youtube })}
+              </option>
+              {modelView.selectableVideoModels.map((model) => (
+                <option key={model.id} value={model.id}>
+                  {model.label}
                 </option>
               ))}
             </select>
