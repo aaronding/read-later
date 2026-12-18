@@ -89,19 +89,6 @@ describe("admin checks", () => {
     await expect(requireAdmin()).resolves.toMatchObject({ id: "user-1" });
   });
 
-  it("refuses to write a summary again, or show another model's, for anyone but an admin", async () => {
-    const { resummarizeAction, showSummaryAction } = await import("@/app/actions");
-    await expect(resummarizeAction(form({ id: articleId, model: "claude-opus-5-5" }))).rejects.toMatchObject(notFound);
-    await expect(showSummaryAction(form({ id: articleId, model: "claude-opus-5-5" }))).rejects.toMatchObject(notFound);
-    expect(await queuedModels()).toEqual([]);
-    const [article] = await db.select().from(articles).where(eq(articles.id, articleId));
-    expect(article!.summaryModel).toBe("claude-haiku-5-5");
-
-    asAdmin();
-    await resummarizeAction(form({ id: articleId, model: "claude-opus-5-5" }));
-    expect(await queuedModels()).toEqual(["claude-opus-5-5"]);
-  });
-
   it("saves per-feature AI models in Settings", async () => {
     const { updateSettingsAction } = await import("@/app/actions");
     const { getSettings } = await import("@/lib/settings");

@@ -1,10 +1,6 @@
-import Link from "next/link";
 import { useFormatter, useTranslations, type createFormatter, type createTranslator } from "next-intl";
-import { resummarizeAction } from "@/app/actions";
-import { MODEL_INFO, SUMMARY_MODELS, availableModels, modelLabel } from "@/config/models";
 import type { Summary } from "@/db/schema";
 import type { Messages } from "@/i18n/messages";
-import { SubmitButton } from "./submit-button";
 
 /** A translator for the Summary namespace, from getTranslations("Summary") or useTranslations("Summary"). */
 export type SummaryTranslator = ReturnType<typeof createTranslator<Messages, "Summary">>;
@@ -53,31 +49,25 @@ export function SummaryBody({ summary }: { summary: Summary }) {
 }
 
 export function SummaryCard({
-  articleId,
   summary,
   translations,
   children,
   admin = false,
 }: {
-  articleId: string;
   summary: Summary;
   /** The summary's translations, right under its text. */
   translations?: React.ReactNode;
   /** Extra content under the summary, such as suggested tags. */
   children?: React.ReactNode;
-  /** Shows the cost, time, Compare and writing it again with another model. */
+  /** Shows the cost and duration for admins. */
   admin?: boolean;
 }) {
   const t = useTranslations("Summary");
-  const tCommon = useTranslations("Common");
   const format = useFormatter();
-  const available = availableModels();
-  const pickerModels = SUMMARY_MODELS.filter((model) => available.includes(model) || model === summary.model);
   return (
     <section className="card summary" aria-labelledby="summary-heading">
       <h2 id="summary-heading">
         <span>{t("heading")}</span>
-        <span className="summary-model">{modelLabel(summary.model)}</span>
       </h2>
       <SummaryBody summary={summary} />
       {summary.partial && (
@@ -89,7 +79,7 @@ export function SummaryCard({
       )}
       {translations}
       {children}
-      {/* Costs, Compare and writing it again are for admins (ADMIN_EMAILS). */}
+      {/* Cost and duration are shown for admins (ADMIN_EMAILS). */}
       {admin && (
         <div className="summary-footer">
           <span>
@@ -98,24 +88,6 @@ export function SummaryCard({
               ? ` · ${t("answeredBy", { model: summary.servedModel })}`
               : ""}
           </span>
-          <Link href={`/articles/${articleId}/compare`}>{tCommon("compareModels")}</Link>
-          {/* Keyed by the model so the picker shows the new summary's, once it is written. */}
-          <form key={summary.model} action={resummarizeAction} className="inline-form">
-            <input type="hidden" name="id" value={articleId} />
-            <label htmlFor="resummarize-model" className="visually-hidden">
-              {t("modelLabel")}
-            </label>
-            <select id="resummarize-model" name="model" defaultValue={summary.model} style={{ width: "auto", minHeight: 32, padding: "0.2em 0.5em" }}>
-              {pickerModels.map((model) => (
-                <option key={model} value={model}>
-                  {MODEL_INFO[model].shortLabel}
-                </option>
-              ))}
-            </select>{" "}
-            <SubmitButton className="button small" pendingText={tCommon("queued")}>
-              {t("resummarize")}
-            </SubmitButton>
-          </form>
         </div>
       )}
     </section>

@@ -21,7 +21,14 @@ export default async function AboutPage() {
   return (
     <article className="info">
       <h1>{t("title", products)}</h1>
-      <p className="lede">{t("intro", products)}</p>
+      <p className="lede">{t("intro")}</p>
+
+      <h2>{t("features.heading")}</h2>
+      <ul>
+        <li>{t.rich("features.read", { strong: (chunks) => <strong>{chunks}</strong> })}</li>
+        <li>{t.rich("features.ai", { strong: (chunks) => <strong>{chunks}</strong> })}</li>
+        <li>{t.rich("features.words", { strong: (chunks) => <strong>{chunks}</strong> })}</li>
+      </ul>
 
       <h2 id="contact">{t("feedback.heading")}</h2>
       {user ? (

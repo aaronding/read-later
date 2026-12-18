@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { WordLookupResult } from "@/lib/wordbook-ai";
 import { speakWord, type WordbookPrefs } from "@/lib/wordbook-prefs";
+import { VolumeIcon } from "./icons";
 
 type SelectionInfo = {
   text: string;
@@ -360,26 +361,28 @@ export function ReaderSelectionBubble({ prefs }: { prefs: WordbookPrefs }) {
                 <>
                   <div className="wb-term-line reader-sheet-term">
                     <strong>{defined.term}</strong>
-                    {prefs.phoneticFormat !== "off" && (ipa || defined.respelling) && (
+                    {((prefs.phoneticFormat !== "off" && (ipa || defined.respelling)) || ipa) && (
                       <span className="wb-phonetic">
                         {(prefs.phoneticFormat === "both" || prefs.phoneticFormat === "ipa") && ipa && (
                           <span className="wb-ipa">{ipa}</span>
                         )}
                         {(prefs.phoneticFormat === "both" || prefs.phoneticFormat === "respelling") &&
                           defined.respelling && <span className="wb-respell">{defined.respelling}</span>}
+                        {ipa && (
+                          <button
+                            type="button"
+                            className="button small ghost wb-speak"
+                            onClick={() => speakWord(defined.term, prefs.accent)}
+                            aria-label={`Pronounce ${defined.term}`}
+                          >
+                            <VolumeIcon />
+                          </button>
+                        )}
                       </span>
                     )}
                     {prefs.secondLangEnabled && defined.secondLangGloss && (
                       <span className="wb-gloss-pill">{defined.secondLangGloss}</span>
                     )}
-                    <button
-                      type="button"
-                      className="button small ghost wb-speak"
-                      onClick={() => speakWord(defined.term, prefs.accent)}
-                      aria-label={`Pronounce ${defined.term}`}
-                    >
-                      🔊
-                    </button>
                   </div>
 
                   {defined.register && <span className="muted small">{defined.register}</span>}

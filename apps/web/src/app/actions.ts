@@ -9,18 +9,16 @@ import { isGeminiModel, isSummaryModel } from "@/config/models";
 import { getDb } from "@/db";
 import { LOCALE_COOKIE, isLocale, type AppLocale } from "@/i18n/locales";
 import { PREFERENCE_COOKIE, THEME_COOKIE, isThemeMode } from "@/lib/visitor-preferences";
-import { isAdmin, requireAdmin, requireUser } from "@/lib/auth";
+import { isAdmin, requireUser } from "@/lib/auth";
 import { translateError } from "@/lib/error-message";
 import { scheduleJobProcessing } from "@/lib/jobs/schedule";
 import {
   deleteArticle,
   markOpened,
-  resummarize,
   retryArticle,
   setArchived,
   setFavorite,
   setRead,
-  showSummaryFrom,
   triageLater,
 } from "@/lib/library";
 import { toAppearance, type Appearance } from "@/lib/appearance";
@@ -87,23 +85,6 @@ export async function retryAction(formData: FormData) {
   const user = await requireUser();
   await retryArticle(getDb(), user.id, articleId(formData), { admin: isAdmin(user) });
   scheduleJobProcessing();
-  refresh();
-}
-
-export async function resummarizeAction(formData: FormData) {
-  const user = await requireAdmin();
-  const model = formData.get("model");
-  if (!isSummaryModel(model)) throw new Error("Unknown model.");
-  await resummarize(getDb(), user.id, articleId(formData), model, formData.get("show") !== "false");
-  scheduleJobProcessing();
-  refresh();
-}
-
-export async function showSummaryAction(formData: FormData) {
-  const user = await requireAdmin();
-  const model = formData.get("model");
-  if (!isSummaryModel(model)) throw new Error("Unknown model.");
-  await showSummaryFrom(getDb(), user.id, articleId(formData), model);
   refresh();
 }
 

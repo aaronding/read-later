@@ -184,14 +184,7 @@ export function ArticleQA({ articleId, initialQuestions, qaModelName, limit, pau
   }
 
   return (
-    <details className="card article-qa" open={items.length > 0}>
-      <summary className="article-qa-header">
-        <span className="article-qa-title">{t("qa.heading")}</span>
-        <span className="article-qa-meta">
-          {items.length > 0 ? t("qa.count", { count: items.length }) : qaModelName}
-        </span>
-      </summary>
-
+    <section className="card article-qa" aria-label={t("qa.heading")}>
       <div className="article-qa-body">
         {items.length > 0 && (
           <ol className="article-qa-list">
@@ -269,6 +262,6 @@ export function ArticleQA({ articleId, initialQuestions, qaModelName, limit, pau
           </form>
         )}
       </div>
-    </details>
+    </section>
   );
 }

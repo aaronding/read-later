@@ -11,6 +11,7 @@ import {
   type SecondLangCode,
   type WordbookPrefs,
 } from "@/lib/wordbook-prefs";
+import { VolumeIcon } from "./icons";
 
 const SAMPLE_GLOSS: Record<SecondLangCode, string> = {
   "zh-Hans": "衍生剧 / 衍生产品",
@@ -191,7 +192,8 @@ export function WordbookSettingsView({ initialPrefs }: { initialPrefs: WordbookP
                 className="button small ghost"
                 onClick={() => speakWord("spinoff", prefs.accent)}
               >
-                🔊 Test
+                <VolumeIcon />
+                Test
               </button>
             </div>
 
@@ -214,7 +216,8 @@ export function WordbookSettingsView({ initialPrefs }: { initialPrefs: WordbookP
                 className="button small ghost"
                 onClick={() => speakWord("ubiquitous", prefs.accent)}
               >
-                🔊 Test
+                <VolumeIcon />
+                Test
               </button>
             </div>
           </div>

@@ -1,7 +1,13 @@
 {
   "About": {
     "title": "About {app}",
-    "intro": "A read-later app in the spirit of Pocket. Save an article, and {app} keeps its link, a clean copy and a short summary written by AI, so you can tell in a moment whether to read it now, later or not at all.",
+    "intro": "A personal read-later app and vocabulary notebook. Save articles, newsletters, and YouTube videos to keep a clean copy alongside AI summaries, translations, Q&A, and an integrated Wordbook.",
+    "features": {
+      "heading": "What it does",
+      "read": "<strong>Read.</strong> Save links from the web, browser extensions, Safari Shortcut, Android Share menu, or a newsletter inbox address. Read distraction-free with custom themes, fonts, and offline caching.",
+      "ai": "<strong>AI reading tools.</strong> Get a concise TL;DR and key points, translate summaries, and ask follow-up questions about any article—with configurable AI models per feature.",
+      "words": "<strong>Words.</strong> Look up words or phrases while reading or directly in your Wordbook, with explanations, pronunciation, optional second-language notes, personal notes, review mode, and export."
+    },
     "feedback": {
       "heading": "Contact",
       "label": "Your message",

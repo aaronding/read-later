@@ -19,14 +19,34 @@ export function normalizeTerm(raw: string): string {
   return raw.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-function normalizeStringList(items: string[] | undefined, max: number, lowercase = false): string[] {
+const POS_TAGS = new Set([
+  "noun",
+  "verb",
+  "adjective",
+  "adverb",
+  "adj",
+  "adv",
+  "pronoun",
+  "preposition",
+  "conjunction",
+  "interjection",
+  "determiner",
+  "article",
+]);
+
+function normalizeStringList(
+  items: string[] | undefined,
+  max: number,
+  options: { lowercase?: boolean; excludePos?: boolean } = {},
+): string[] {
   if (!Array.isArray(items)) return [];
   const seen = new Set<string>();
   const out: string[] = [];
   for (const item of items) {
     let cleaned = item.trim().replace(/\s+/g, " ");
-    if (lowercase) cleaned = cleaned.replace(/^#/, "").toLowerCase();
+    if (options.lowercase) cleaned = cleaned.replace(/^#/, "").toLowerCase();
     const key = cleaned.toLowerCase();
+    if (options.excludePos && POS_TAGS.has(key)) continue;
     if (cleaned && !seen.has(key)) {
       seen.add(key);
       out.push(cleaned);
@@ -173,10 +193,13 @@ export async function saveWordbookEntry(
   const existing = await findWordbookEntryByTerm(db, userId, normalizedTerm);
   const examples = normalizeStringList(input.examples, 5);
   const collocations = normalizeStringList(input.collocations, 5);
-  const tags = normalizeStringList(input.tags, 5, true);
+  const tags = normalizeStringList(input.tags, 5, { lowercase: true, excludePos: true });
 
   if (existing) {
-    const mergedTags = normalizeStringList([...(existing.tags ?? []), ...tags], 6, true);
+    const mergedTags = normalizeStringList([...(existing.tags ?? []), ...tags], 6, {
+      lowercase: true,
+      excludePos: true,
+    });
     const [updated] = await db
       .update(wordbookEntries)
       .set({
@@ -256,7 +279,7 @@ export async function updateWordbookEntry(
     updates.note = patch.note.trim().slice(0, 4000);
   }
   if (Array.isArray(patch.tags)) {
-    updates.tags = normalizeStringList(patch.tags, 6, true);
+    updates.tags = normalizeStringList(patch.tags, 6, { lowercase: true, excludePos: true });
   }
   if (patch.reviewed) {
     updates.lastReviewedAt = new Date();

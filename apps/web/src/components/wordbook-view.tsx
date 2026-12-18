@@ -8,15 +8,15 @@ import { fuzzyMatches } from "@/lib/fuzzy";
 import type { SerializedWordEntry } from "@/lib/wordbook";
 import type { WordLookupResult } from "@/lib/wordbook-ai";
 import { speakWord, type WordbookPrefs } from "@/lib/wordbook-prefs";
-import { TrashIcon } from "./icons";
-import { RefreshButton } from "./refresh-button";
-import { SortMenu } from "./sort-menu";
+import { CheckIcon, TrashIcon, VolumeIcon } from "./icons";
+import { SortMenu, type SortDirection } from "./sort-menu";
 
 const WORD_SORT_OPTIONS = [
-  { value: "recent", label: "Recent" },
-  { value: "lookups", label: "Most looked up" },
-  { value: "alpha", label: "A–Z" },
+  { value: "date", label: "Date" },
+  { value: "lookups", label: "Lookups" },
+  { value: "term", label: "Word" },
 ] as const;
+type WordSortField = (typeof WORD_SORT_OPTIONS)[number]["value"];
 
 function NoteIcon() {
   return (
@@ -50,19 +50,34 @@ function KnownIcon({ known }: { known: boolean }) {
 }
 
 function renderPronunciation(
-  word: { ipaUs?: string | null; ipaUk?: string | null; respelling?: string | null },
+  word: { term: string; ipaUs?: string | null; ipaUk?: string | null; respelling?: string | null },
   prefs: WordbookPrefs,
 ) {
-  if (prefs.phoneticFormat === "off") return null;
   const ipa = prefs.accent === "en-GB" ? (word.ipaUk ?? word.ipaUs) : (word.ipaUs ?? word.ipaUk);
+  const hasIpa = Boolean(ipa);
+  if (prefs.phoneticFormat === "off" && !hasIpa) return null;
   const showIpa = (prefs.phoneticFormat === "both" || prefs.phoneticFormat === "ipa") && ipa;
   const showRespell =
     (prefs.phoneticFormat === "both" || prefs.phoneticFormat === "respelling") && word.respelling;
-  if (!showIpa && !showRespell) return null;
+  if (!showIpa && !showRespell && !hasIpa) return null;
   return (
     <span className="wb-phonetic">
       {showIpa && <span className="wb-ipa">{ipa}</span>}
       {showRespell && <span className="wb-respell">{word.respelling}</span>}
+      {hasIpa && (
+        <button
+          type="button"
+          className="button small ghost wb-speak"
+          onClick={(e) => {
+            e.stopPropagation();
+            speakWord(word.term, prefs.accent);
+          }}
+          aria-label={`Pronounce ${word.term}`}
+          title={`Pronounce (${prefs.accent === "en-GB" ? "UK" : "US"})`}
+        >
+          <VolumeIcon />
+        </button>
+      )}
     </span>
   );
 }
@@ -95,7 +110,8 @@ export function WordbookView({
 
   const [statusFilter, setStatusFilter] = useState<"all" | WordStatus>("all");
   const [tagFilter, setTagFilter] = useState<string | null>(null);
-  const [sortBy, setSortBy] = useState<"recent" | "lookups" | "alpha">("recent");
+  const [sortBy, setSortBy] = useState<WordSortField>("date");
+  const [sortDir, setSortDir] = useState<SortDirection>("desc");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
@@ -149,10 +165,15 @@ export function WordbookView({
       return true;
     });
 
-    if (sortBy === "lookups") return [...list].sort((a, b) => b.lookupCount - a.lookupCount);
-    if (sortBy === "alpha") return [...list].sort((a, b) => a.term.localeCompare(b.term));
-    return list;
-  }, [words, statusFilter, tagFilter, initialQuery, sortBy]);
+    const mul = sortDir === "asc" ? 1 : -1;
+    if (sortBy === "lookups") {
+      return [...list].sort((a, b) => (a.lookupCount - b.lookupCount) * mul);
+    }
+    if (sortBy === "term") {
+      return [...list].sort((a, b) => a.term.localeCompare(b.term) * mul);
+    }
+    return [...list].sort((a, b) => a.updatedAt.localeCompare(b.updatedAt) * mul);
+  }, [words, statusFilter, tagFilter, initialQuery, sortBy, sortDir]);
 
   async function handleLookup(overrideText?: string) {
     const text = (overrideText ?? input).trim();
@@ -313,6 +334,7 @@ export function WordbookView({
             onClick={() => {
               setReviewing(false);
               setRevealed(false);
+              setConfirmDeleteId(null);
             }}
           >
             Back to Words
@@ -347,15 +369,6 @@ export function WordbookView({
                   {current.lookupCount > 1 && <span>looked up {current.lookupCount}×</span>}
                 </div>
               </div>
-              <button
-                type="button"
-                className="button small ghost"
-                onClick={() => speakWord(current.term, prefs.accent)}
-                aria-label={`Pronounce ${current.term}`}
-                title="Pronounce"
-              >
-                🔊
-              </button>
             </div>
 
             {current.contextSentence && (
@@ -369,6 +382,18 @@ export function WordbookView({
               <div className="wb-review-reveal">
                 <button type="button" className="button primary" onClick={() => setRevealed(true)}>
                   Reveal meaning
+                </button>
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => {
+                    void patchWord(current.id, { reviewed: true });
+                    setConfirmDeleteId(null);
+                    setRevealed(false);
+                    setReviewIndex((i) => i + 1);
+                  }}
+                >
+                  Next
                 </button>
               </div>
             ) : (
@@ -395,40 +420,64 @@ export function WordbookView({
                 <div className="wb-review-actions">
                   <button
                     type="button"
-                    className="button"
+                    className="button primary"
                     onClick={() => {
                       void patchWord(current.id, { reviewed: true });
-                      setRevealed(false);
-                      setReviewIndex((i) => (i + 1 < queue.length ? i + 1 : 0));
-                    }}
-                  >
-                    Still learning
-                  </button>
-                  <button
-                    type="button"
-                    className="button"
-                    onClick={() => {
-                      void patchWord(current.id, { reviewed: true });
+                      setConfirmDeleteId(null);
                       setRevealed(false);
                       setReviewIndex((i) => i + 1);
                     }}
                   >
-                    Got it
+                    Next
                   </button>
                   <button
                     type="button"
-                    className="button primary"
+                    className="button"
                     onClick={() => {
                       void patchWord(current.id, { status: "known", reviewed: true });
                       setWords((prev) =>
                         prev.map((w) => (w.id === current.id ? { ...w, status: "known" } : w)),
                       );
+                      setConfirmDeleteId(null);
                       setRevealed(false);
                       setReviewIndex((i) => (i >= queue.length - 1 ? 0 : i));
                     }}
                   >
-                    Mark known
+                    <CheckIcon />
+                    <span>Mark known</span>
                   </button>
+                  {confirmDeleteId === current.id ? (
+                    <span className="wb-delete-confirm">
+                      <span className="muted small">Delete?</span>
+                      <button
+                        type="button"
+                        className="button ghost danger"
+                        onClick={() => {
+                          void deleteWord(current.id);
+                          setRevealed(false);
+                          setReviewIndex((i) => (i >= queue.length - 1 ? 0 : i));
+                        }}
+                      >
+                        Yes
+                      </button>
+                      <button
+                        type="button"
+                        className="button ghost"
+                        onClick={() => setConfirmDeleteId(null)}
+                      >
+                        Cancel
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="button ghost danger"
+                      onClick={() => setConfirmDeleteId(current.id)}
+                    >
+                      <TrashIcon />
+                      <span>Delete</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -551,10 +600,13 @@ export function WordbookView({
           <SortMenu
             label="Sort words"
             value={sortBy}
+            dir={sortDir}
             options={WORD_SORT_OPTIONS}
-            onChange={(next) => setSortBy(next)}
+            onChange={(nextField, nextDir) => {
+              setSortBy(nextField);
+              setSortDir(nextDir);
+            }}
           />
-          <RefreshButton />
         </div>
       </div>
 
@@ -610,18 +662,6 @@ export function WordbookView({
                       {renderPronunciation(word, prefs)}
                     </div>
                     <div className="wb-card-right">
-                      <button
-                        type="button"
-                        className="button small ghost wb-speak"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          speakWord(word.term, prefs.accent);
-                        }}
-                        aria-label={`Pronounce ${word.term}`}
-                        title={`Pronounce (${prefs.accent === "en-GB" ? "UK" : "US"})`}
-                      >
-                        🔊
-                      </button>
                       <span className={`badge${word.status === "learning" ? " accent" : ""}`}>
                         {word.status === "learning" ? "Learning" : "Known"}
                       </span>
@@ -814,7 +854,7 @@ export function WordbookView({
                       </form>
                     )}
 
-                    {/* Compact footer: 1 row on both desktop and mobile (icon-only on phones) */}
+                    {/* Compact footer: 1 row on both desktop and mobile (short labels on phones) */}
                     <div className="wb-card-footer">
                       {((!word.note && editingNoteId !== word.id) || openFollowUpId !== word.id) && (
                         <>
@@ -828,7 +868,8 @@ export function WordbookView({
                                 onClick={() => startEditNote(word)}
                               >
                                 <NoteIcon />
-                                <span className="wb-action-label">Add note</span>
+                                <span className="wb-label-full">Add note</span>
+                                <span className="wb-label-short">Note</span>
                               </button>
                             )}
                             {openFollowUpId !== word.id && (
@@ -840,7 +881,8 @@ export function WordbookView({
                                 onClick={() => setOpenFollowUpId(word.id)}
                               >
                                 <FollowUpIcon />
-                                <span className="wb-action-label">Ask follow-up</span>
+                                <span className="wb-label-full">Ask follow-up</span>
+                                <span className="wb-label-short">Ask</span>
                               </button>
                             )}
                           </div>
@@ -856,8 +898,11 @@ export function WordbookView({
                           onClick={() => void toggleStatus(word)}
                         >
                           <KnownIcon known={word.status === "known"} />
-                          <span className="wb-action-label">
+                          <span className="wb-label-full">
                             {word.status === "learning" ? "Mark known" : "Move to learning"}
+                          </span>
+                          <span className="wb-label-short">
+                            {word.status === "learning" ? "Known" : "Learn"}
                           </span>
                         </button>
                         {confirmDeleteId === word.id ? (
@@ -887,7 +932,7 @@ export function WordbookView({
                             onClick={() => setConfirmDeleteId(word.id)}
                           >
                             <TrashIcon />
-                            <span className="wb-action-label">Delete</span>
+                            <span>Delete</span>
                           </button>
                         )}
                       </div>
