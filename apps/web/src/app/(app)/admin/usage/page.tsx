@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
-import { LocalDate } from "@/components/local-date";
 import { formatCost, formatDuration } from "@/components/summary-card";
 import { PROVIDER_LABELS, modelLabel, type ModelProvider } from "@/config/models";
 import { getDb } from "@/db";
 import { monthlyLimitUsd } from "@/lib/allowance";
 import { getCurrentUser, isAdmin, requireAdmin } from "@/lib/auth";
-import { listFeedback } from "@/lib/feedback";
 import {
   USAGE_PERIODS,
   databaseSizeBytes,
@@ -51,11 +49,10 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
   const { period: asked } = await searchParams;
   const period: UsagePeriod = isUsagePeriod(asked) ? asked : "month";
   const db = getDb();
-  const [rows, modelRows, dbBytes, feedbackRows, t, tSummary, format, locale] = await Promise.all([
+  const [rows, modelRows, dbBytes, t, tSummary, format, locale] = await Promise.all([
     usageReport(db, period),
     modelUsageReport(db, period),
     databaseSizeBytes(db),
-    listFeedback(db),
     getTranslations("Admin"),
     getTranslations("Summary"),
     getFormatter(),
@@ -104,10 +101,13 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="usage">
-      <div className="page-title">
-        <h1>{t("usage.title")}</h1>
-      </div>
-      <p className="muted">{t("usage.intro")}</p>
+      <nav className="admin-tabs" aria-label="Admin sections">
+        <Link href="/admin/usage" className="active" aria-current="page">
+          Usage
+        </Link>
+        <Link href="/admin/models">AI models</Link>
+        <Link href="/admin/feedback">Feedback</Link>
+      </nav>
       {dbBytes !== null && dbShare !== null && (
         <section className="card" aria-labelledby="db-size-heading">
           <h2 id="db-size-heading">{t("usage.databaseHeading")}</h2>
@@ -283,28 +283,6 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
           </section>
         );
       })}
-
-      <section id="feedback" className="admin-feedback-section" aria-labelledby="feedback-heading">
-        <div className="page-title">
-          <h2 id="feedback-heading">{t("feedback.title")}</h2>
-        </div>
-        <p className="muted">{t("feedback.intro")}</p>
-        {feedbackRows.length === 0 && <p className="muted">{t("feedback.empty")}</p>}
-        {feedbackRows.map((row) => (
-          <section key={row.id} className="card feedback-item">
-            <p className="meta">
-              <span>
-                {t.rich("feedback.from", {
-                  name: row.name,
-                  email: () => <a href={`mailto:${row.email}`}>{row.email}</a>,
-                })}
-              </span>
-              <LocalDate value={row.createdAt} />
-            </p>
-            <p className="feedback-message">{row.message}</p>
-          </section>
-        ))}
-      </section>
     </div>
   );
 }

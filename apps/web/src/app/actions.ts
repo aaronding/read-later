@@ -5,11 +5,22 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { APP_NAME } from "@/config/app";
-import { isGeminiModel, isSummaryModel } from "@/config/models";
+import { isSummaryModel, type SummaryModel } from "@/config/models";
 import { getDb } from "@/db";
 import { LOCALE_COOKIE, isLocale, type AppLocale } from "@/i18n/locales";
 import { PREFERENCE_COOKIE, THEME_COOKIE, isThemeMode } from "@/lib/visitor-preferences";
-import { isAdmin, requireUser } from "@/lib/auth";
+import { isAdmin, requireAdmin, requireUser } from "@/lib/auth";
+import {
+  checkProviderHealth,
+  fetchVendorModels,
+  isModelVisibility,
+  listSelectableModels,
+  replaceModelForAllUsers,
+  setCategoryDefaults,
+  updateModelMetadata,
+  updateModelVisibility,
+  type ProviderHealthResult,
+} from "@/lib/model-catalog";
 import { translateError } from "@/lib/error-message";
 import { scheduleJobProcessing } from "@/lib/jobs/schedule";
 import {
@@ -168,20 +179,140 @@ export async function saveUrlAction(_previous: SaveUrlState, formData: FormData)
 
 export async function updateSettingsAction(formData: FormData) {
   const user = await requireUser();
-  const defaultModel = formData.get("defaultModel");
-  if (!isSummaryModel(defaultModel)) throw new Error("Unknown model.");
-  const translationModel = formData.get("translationModel");
-  const qaModel = formData.get("qaModel");
-  const wordbookModel = formData.get("wordbookModel");
-  const youtubeModel = formData.get("youtubeModel");
-  await updateSettings(getDb(), user.id, {
+  const db = getDb();
+  const admin = isAdmin(user);
+  const [selectable, selectableVideo] = await Promise.all([
+    listSelectableModels(db, { isAdmin: admin }),
+    listSelectableModels(db, { isAdmin: admin, videoOnly: true }),
+  ]);
+  const allowedIds = new Set(selectable.map((m) => m.id));
+  const allowedVideoIds = new Set(selectableVideo.map((m) => m.id));
+
+  const parseChoice = (raw: FormDataEntryValue | null, videoOnly = false): SummaryModel | null | undefined => {
+    if (typeof raw !== "string") return undefined;
+    if (raw === "default") return null;
+    const set = videoOnly ? allowedVideoIds : allowedIds;
+    if (set.has(raw)) return raw as SummaryModel;
+    return undefined;
+  };
+
+  const defaultModel = parseChoice(formData.get("defaultModel"));
+  if (defaultModel === undefined) throw new Error("Unknown model.");
+  const translationModel = parseChoice(formData.get("translationModel"));
+  const qaModel = parseChoice(formData.get("qaModel"));
+  const wordbookModel = parseChoice(formData.get("wordbookModel"));
+  const youtubeModel = parseChoice(formData.get("youtubeModel"), true);
+
+  await updateSettings(db, user.id, {
     defaultModel,
-    ...(isSummaryModel(translationModel) ? { translationModel } : {}),
-    ...(isSummaryModel(qaModel) ? { qaModel } : {}),
-    ...(isSummaryModel(wordbookModel) ? { wordbookModel } : {}),
-    ...(isGeminiModel(youtubeModel) ? { youtubeModel } : {}),
+    ...(translationModel !== undefined ? { translationModel } : {}),
+    ...(qaModel !== undefined ? { qaModel } : {}),
+    ...(wordbookModel !== undefined ? { wordbookModel } : {}),
+    ...(youtubeModel !== undefined ? { youtubeModel } : {}),
   });
   refresh();
+}
+
+export interface AdminModelActionResult {
+  ok: boolean;
+  message: string;
+}
+
+export async function fetchVendorModelsAction(): Promise<AdminModelActionResult> {
+  const user = await requireAdmin();
+  try {
+    const result = await fetchVendorModels(getDb(), user.email);
+    refresh();
+    const parts = [
+      `Synced ${result.syncedProviders.join(", ") || "no configured providers"}`,
+      `${result.discovered.length} discovered`,
+      `${result.markedUnavailable.length} unavailable`,
+    ];
+    if (result.errors.length > 0) {
+      parts.push(`errors: ${result.errors.map((e) => `${e.provider} (${e.message})`).join(", ")}`);
+    }
+    return { ok: result.errors.length === 0, message: parts.join(" · ") };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : "Failed to fetch models." };
+  }
+}
+
+export async function checkProvidersAction(): Promise<ProviderHealthResult[]> {
+  await requireAdmin();
+  return checkProviderHealth(getDb());
+}
+
+export async function updateModelVisibilityAction(modelId: string, visibility: string): Promise<AdminModelActionResult> {
+  const user = await requireAdmin();
+  if (!isModelVisibility(visibility)) return { ok: false, message: "Unknown visibility." };
+  try {
+    await updateModelVisibility(getDb(), modelId, visibility, user.email);
+    refresh();
+    return { ok: true, message: `Updated ${modelId} visibility to ${visibility}.` };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : "Failed to update visibility." };
+  }
+}
+
+export async function updateModelMetadataAction(
+  modelId: string,
+  patch: {
+    label?: string;
+    shortLabel?: string;
+    supportsVideo?: boolean;
+    serverFallback?: boolean;
+    inputPriceUsd?: number | null;
+    outputPriceUsd?: number | null;
+  },
+): Promise<AdminModelActionResult> {
+  const user = await requireAdmin();
+  try {
+    await updateModelMetadata(getDb(), modelId, patch, user.email);
+    refresh();
+    return { ok: true, message: `Saved metadata for ${modelId}.` };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : "Failed to save metadata." };
+  }
+}
+
+export async function saveModelDefaultsAction(next: {
+  summary: string;
+  translation: string;
+  qa: string;
+  wordbook: string;
+  youtube: string;
+}): Promise<AdminModelActionResult> {
+  const user = await requireAdmin();
+  try {
+    await setCategoryDefaults(getDb(), next, user.id, user.email);
+    refresh();
+    return { ok: true, message: "Category defaults saved." };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : "Failed to save defaults." };
+  }
+}
+
+export async function replaceModelAction(params: {
+  fromModelId: string;
+  toModelId: string | null;
+  updateQueuedJobs: boolean;
+}): Promise<AdminModelActionResult> {
+  const user = await requireAdmin();
+  try {
+    const result = await replaceModelForAllUsers(getDb(), {
+      ...params,
+      actorEmail: user.email,
+    });
+    refresh();
+    const total = result.summary + result.translation + result.qa + result.wordbook + result.youtube;
+    const target = params.toModelId ?? "Default";
+    return {
+      ok: true,
+      message: `Replaced ${params.fromModelId} → ${target} (${total} selection(s)${result.queuedJobs ? `, ${result.queuedJobs} job(s)` : ""}).`,
+    };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : "Failed to replace model." };
+  }
 }
 
 /**

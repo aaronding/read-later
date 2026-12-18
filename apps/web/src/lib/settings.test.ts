@@ -5,7 +5,7 @@ import { userAppearance, userSettings } from "@/db/schema";
 import { createTestDb, createTestUser } from "@/test/db";
 import { DEFAULT_APPEARANCE } from "./appearance";
 import { getAppearance, getSettings, saveAppearance, updateSettings } from "./settings";
-import { SUMMARY_MODELS, availableModels, initialDefaultModel, qaModel as defaultQaModel } from "@/config/models";
+import { SUMMARY_MODELS, availableModels, initialDefaultModel } from "@/config/models";
 
 let db: Db;
 let close: () => Promise<void>;
@@ -64,8 +64,8 @@ describe("language", () => {
     expect(await getSettings(db, "user-2")).toEqual({
       defaultModel: initialDefaultModel(),
       translationModel: initialDefaultModel(),
-      qaModel: defaultQaModel(),
-      wordbookModel: defaultQaModel(),
+      qaModel: "gemini-4-hydrogen",
+      wordbookModel: "gemini-4-hydrogen",
       youtubeModel: "gemini-4-hydrogen",
       locale: "zh-Hant",
     });

@@ -11,6 +11,8 @@
       "qaModel": "Ask this article",
       "wordbookModel": "Wordbook",
       "youtubeModel": "YouTube transcripts (Gemini only)",
+      "defaultOption": "Default ({model})",
+      "unavailableNotice": "Previously selected model ({models}) is no longer available, so Default is being used automatically.",
       "allowance": "This month you’ve used {share, number, percent} of your AI allowance for summaries and translations. It renews on {date}.",
       "allowanceModels": "Haiku uses less of it for each summary, and Opus more."
     },

@@ -88,7 +88,12 @@ export function NavTabs({ admin = false }: { admin?: boolean }) {
             </BackLink>
           );
         }
-        const active = tab.label === "articles" ? inArticles : pathname.startsWith(tab.href);
+        const active =
+          tab.label === "articles"
+            ? inArticles
+            : tab.label === "admin"
+              ? pathname.startsWith("/admin")
+              : pathname.startsWith(tab.href);
         return (
           <Link key={tab.href} href={tab.href} aria-current={active ? "page" : undefined}>
             <Icon />
