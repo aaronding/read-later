@@ -97,10 +97,12 @@ export const CLIENT_NAMESPACES = [
   "Auth",
   "Common",
   "ErrorPages",
+  "Errors",
   "Library",
   "Offline",
   "Reader",
   "Settings",
+  "Status",
 ] as const satisfies readonly Namespace[];
 
 type Tree = { [key: string]: string | Tree };

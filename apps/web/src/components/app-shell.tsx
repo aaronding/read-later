@@ -12,8 +12,9 @@ import { MobileSearchToggle } from "./mobile-search-toggle";
 import { NavTabs } from "./nav-tabs";
 import { OfflineSupport } from "./offline-support";
 import { ReaderSelectionBubble } from "./reader-selection-bubble";
-import { RefreshButton } from "./refresh-button";
 import { SettingsButton } from "./settings-button";
+import { TabWorkspace } from "./tab-workspace";
+import { TopbarAction } from "./topbar-action";
 import { VisitorPreferences } from "./visitor-preferences";
 
 /** When the copyright line starts. */
@@ -44,18 +45,20 @@ export async function AppShell({ user, children }: { user: SessionUser; children
     <div className="shell">
       <header className="topbar">
         <div className="topbar-row">
-          <Link href="/inbox" className="brand">
+          <Link href="/read" prefetch={false} className="brand">
             <Logo size={28} />
             {APP_NAME}
           </Link>
-          <RefreshButton />
+          <TopbarAction />
           <MobileSearchToggle />
           <AppearanceMenu saved={appearance} />
           <SettingsButton />
         </div>
         <NavTabs admin={isAdmin(user)} />
       </header>
-      <main>{children}</main>
+      <main>
+        <TabWorkspace>{children}</TabWorkspace>
+      </main>
       <SiteFooter />
       <ReaderSelectionBubble prefs={wordbookPrefs} />
       <OfflineSupport userId={user.id} email={user.email} />

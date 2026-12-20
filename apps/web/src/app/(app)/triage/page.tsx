@@ -34,12 +34,12 @@ export default async function TriagePage() {
             <h1>{tCommon("triage")}</h1>
           </div>
           <div className="page-title-actions">
-            <Link href="/inbox" className="button small">
+            <Link href="/read" className="button small">
               ← {tCommon("inbox")}
             </Link>
           </div>
         </div>
-        <p className="empty">{t.rich("allCaughtUp", { inbox: (chunks) => <Link href="/inbox">{chunks}</Link> })}</p>
+        <p className="empty">{t.rich("allCaughtUp", { inbox: (chunks) => <Link href="/read">{chunks}</Link> })}</p>
       </div>
     );
   }
@@ -59,7 +59,7 @@ export default async function TriagePage() {
           <span className="muted small">{t("remaining", { remaining })}</span>
         </div>
         <div className="page-title-actions">
-          <Link href="/inbox" className="button small">
+          <Link href="/read" className="button small">
             ← {tCommon("inbox")}
           </Link>
         </div>

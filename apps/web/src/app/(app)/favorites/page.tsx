@@ -1,12 +1,15 @@
-import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
-import { LibraryPage } from "@/components/library-page";
+import { redirect } from "next/navigation";
+import { readHref } from "@/lib/reader-origin";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("Common");
-  return { title: t("favorites") };
-}
-
-export default function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  return <LibraryPage view="favorites" searchParams={searchParams} />;
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const flat: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(params)) {
+    if (typeof v === "string") flat[k] = v;
+  }
+  redirect(readHref("favorites", flat));
 }

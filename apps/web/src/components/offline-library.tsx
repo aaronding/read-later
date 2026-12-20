@@ -84,7 +84,7 @@ export function OfflineLibrary() {
   const notice = (
     <>
       <p className={`notice small${online ? " success" : ""}`} role="status">
-        {online ? t.rich("online", { link: (chunks) => <a href="/inbox">{chunks}</a> }) : t("offline")}
+        {online ? t.rich("online", { link: (chunks) => <a href="/read">{chunks}</a> }) : t("offline")}
       </p>
       {pendingCount > 0 && (
         <p className="notice small" role="status">

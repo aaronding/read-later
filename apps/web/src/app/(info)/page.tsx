@@ -36,7 +36,7 @@ const products = {
 
 // The homepage, for visitors who aren't signed in; signed in, the Inbox.
 export default async function HomePage() {
-  if (await getCurrentUser()) redirect("/inbox");
+  if (await getCurrentUser()) redirect("/read");
   const [t, locale, requestHeaders] = await Promise.all([getTranslations("Home"), getLocale(), headers()]);
   // The keyboard shortcut as the visitor's keyboard names it: Option on a Mac, Alt elsewhere.
   const system = browserAndSystem(requestHeaders.get("user-agent")).system === "macOS" ? "mac" : "other";
@@ -46,7 +46,7 @@ export default async function HomePage() {
         <div>
           <h1>{t("headline")}</h1>
           <p className="hero-lead">{t("lead")}</p>
-          <SignInButton next="/inbox" />
+          <SignInButton next="/read" />
           <p className="hero-note muted small">{t("pocket")}</p>
         </div>
         {/* The real app, in the visitor's language and theme: the Inbox on a

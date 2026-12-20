@@ -184,3 +184,59 @@ export function KeepIcon({ kept = false }: { kept?: boolean }) {
     </Icon>
   );
 }
+
+export function PlusIcon({ size = 15 }: { size?: number }) {
+  return (
+    <Icon size={size}>
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </Icon>
+  );
+}
+
+/** List-checks icon for Triage (Read). */
+export function TriageIcon({ size = 18 }: { size?: number }) {
+  return (
+    <Icon size={size}>
+      <path d="m3.5 7 2 2 3.5-3.5" />
+      <path d="M12 7h8.5" />
+      <path d="m3.5 13 2 2 3.5-3.5" />
+      <path d="M12 13h8.5" />
+      <path d="M12 19h8.5" />
+      <circle cx="5.5" cy="19" r="1.25" fill="currentColor" stroke="none" />
+    </Icon>
+  );
+}
+
+/** Flashcards icon for Review (Words). */
+export function ReviewIcon({ size = 18 }: { size?: number }) {
+  return (
+    <Icon size={size}>
+      <rect x="3" y="6" width="14" height="14" rx="2" />
+      <path d="M7 6V4.5A1.5 1.5 0 0 1 8.5 3H19a2 2 0 0 1 2 2v10.5a1.5 1.5 0 0 1-1.5 1.5H17" />
+      <path d="M7 12h6" />
+      <path d="M7 15.5h4" />
+    </Icon>
+  );
+}
+
+/** Circular spinner arc shown in place of RefreshIcon while reloading. */
+export function SpinnerIcon({ size = 15 }: { size?: number }) {
+  return (
+    <svg
+      className="spinner-icon"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle cx="12" cy="12" r="9" opacity="0.22" />
+      <path d="M21 12a9 9 0 0 0-9-9" />
+    </svg>
+  );
+}

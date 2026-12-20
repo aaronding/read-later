@@ -22,6 +22,13 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // App icons are static assets; cache aggressively so browsers don't re-fetch them.
+        source: "/icons/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+        ],
+      },
+      {
         // The service worker (public/sw.js): always checked for a new version,
         // and allowed to load nothing but the site's own files.
         source: "/sw.js",

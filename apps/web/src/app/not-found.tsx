@@ -8,7 +8,7 @@ export default function NotFound() {
       <div className="card sign-in">
         <h1>{t("notFound.title")}</h1>
         <p className="muted">{t("notFound.text")}</p>
-        <Link className="button primary" href="/inbox">
+        <Link className="button primary" href="/read">
           {t("notFound.goToInbox")}
         </Link>
       </div>

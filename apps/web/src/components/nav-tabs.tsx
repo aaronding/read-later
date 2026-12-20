@@ -6,7 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { originList } from "@/lib/reader-origin";
 import { BackLink } from "./reader-navigation";
 
-const ARTICLE_PREFIXES = ["/inbox", "/favorites", "/archive", "/triage", "/articles/"];
+const ARTICLE_PREFIXES = ["/read", "/inbox", "/favorites", "/archive", "/triage", "/articles/"];
 
 function TabIcon({ children }: { children: React.ReactNode }) {
   return (
@@ -60,7 +60,7 @@ function AdminIcon() {
 }
 
 const TABS = [
-  { href: "/inbox", label: "articles", icon: ArticlesIcon },
+  { href: "/read", label: "articles", icon: ArticlesIcon },
   { href: "/words", label: "words", icon: WordsIcon },
 ] as const;
 
@@ -75,6 +75,7 @@ export function NavTabs({ admin = false }: { admin?: boolean }) {
   // In the reader, Articles stays marked and goes back to the list it was opened from.
   const origin = pathname.startsWith("/articles/") ? originList(searchParams.get("from")) : null;
   const inArticles = ARTICLE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+  const inWorkspace = pathname === "/read" || pathname === "/words";
 
   return (
     <nav className="tabs" aria-label={t("sectionsLabel")}>
@@ -94,13 +95,36 @@ export function NavTabs({ admin = false }: { admin?: boolean }) {
             : tab.label === "admin"
               ? pathname.startsWith("/admin")
               : pathname.startsWith(tab.href);
+        const isWorkspaceTab = tab.href === "/read" || tab.href === "/words";
         return (
-          <Link key={tab.href} href={tab.href} aria-current={active ? "page" : undefined}>
+          <Link
+            key={tab.href}
+            href={tab.href}
+            prefetch={false}
+            aria-current={active ? "page" : undefined}
+            onClick={(event) => {
+              if (
+                inWorkspace &&
+                isWorkspaceTab &&
+                event.button === 0 &&
+                !event.metaKey &&
+                !event.ctrlKey &&
+                !event.shiftKey &&
+                !event.altKey
+              ) {
+                event.preventDefault();
+                if (pathname !== tab.href || window.location.search) {
+                  window.history.pushState(null, "", tab.href);
+                }
+              }
+            }}
+          >
             <Icon />
             {tCommon(tab.label)}
           </Link>
         );
       })}
+      <div className="tabs-action-slot" id="tabs-action-slot" />
     </nav>
   );
 }
