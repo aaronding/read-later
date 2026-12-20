@@ -1,11 +1,18 @@
 {
   "Settings": {
+    "tabs": {
+      "label": "Settings sections",
+      "general": "General",
+      "read": "Read",
+      "words": "Words"
+    },
     "languageHeading": "Language",
     "languageLabel": "Language of the app",
     "languageAutomatic": "Automatic (your browser’s language)",
     "languageHelp": "Summaries are written in each article’s own language, whatever you choose here.",
     "summaries": {
       "heading": "AI models",
+      "wordbookHeading": "AI model",
       "defaultModel": "Summaries",
       "translationModel": "Summary translations",
       "qaModel": "Ask this article",

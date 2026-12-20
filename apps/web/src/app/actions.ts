@@ -188,28 +188,36 @@ export async function updateSettingsAction(formData: FormData) {
   const allowedIds = new Set(selectable.map((m) => m.id));
   const allowedVideoIds = new Set(selectableVideo.map((m) => m.id));
 
-  const parseChoice = (raw: FormDataEntryValue | null, videoOnly = false): SummaryModel | null | undefined => {
-    if (typeof raw !== "string") return undefined;
-    if (raw === "default") return null;
+  const parseOptionalChoice = (
+    key: string,
+    videoOnly = false,
+  ): { present: false } | { present: true; value: SummaryModel | null } => {
+    if (!formData.has(key)) return { present: false };
+    const raw = formData.get(key);
+    if (typeof raw !== "string") throw new Error("Unknown model.");
+    if (raw === "default") return { present: true, value: null };
     const set = videoOnly ? allowedVideoIds : allowedIds;
-    if (set.has(raw)) return raw as SummaryModel;
-    return undefined;
+    if (set.has(raw)) return { present: true, value: raw as SummaryModel };
+    throw new Error("Unknown model.");
   };
 
-  const defaultModel = parseChoice(formData.get("defaultModel"));
-  if (defaultModel === undefined) throw new Error("Unknown model.");
-  const translationModel = parseChoice(formData.get("translationModel"));
-  const qaModel = parseChoice(formData.get("qaModel"));
-  const wordbookModel = parseChoice(formData.get("wordbookModel"));
-  const youtubeModel = parseChoice(formData.get("youtubeModel"), true);
+  const defaultModel = parseOptionalChoice("defaultModel");
+  const translationModel = parseOptionalChoice("translationModel");
+  const qaModel = parseOptionalChoice("qaModel");
+  const wordbookModel = parseOptionalChoice("wordbookModel");
+  const youtubeModel = parseOptionalChoice("youtubeModel", true);
 
-  await updateSettings(db, user.id, {
-    defaultModel,
-    ...(translationModel !== undefined ? { translationModel } : {}),
-    ...(qaModel !== undefined ? { qaModel } : {}),
-    ...(wordbookModel !== undefined ? { wordbookModel } : {}),
-    ...(youtubeModel !== undefined ? { youtubeModel } : {}),
-  });
+  const patch = {
+    ...(defaultModel.present ? { defaultModel: defaultModel.value } : {}),
+    ...(translationModel.present ? { translationModel: translationModel.value } : {}),
+    ...(qaModel.present ? { qaModel: qaModel.value } : {}),
+    ...(wordbookModel.present ? { wordbookModel: wordbookModel.value } : {}),
+    ...(youtubeModel.present ? { youtubeModel: youtubeModel.value } : {}),
+  };
+
+  if (Object.keys(patch).length === 0) throw new Error("Unknown model.");
+
+  await updateSettings(db, user.id, patch);
   refresh();
 }
 

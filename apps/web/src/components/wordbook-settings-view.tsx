@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import {
   SECOND_LANGUAGES,
@@ -22,7 +21,13 @@ const SAMPLE_GLOSS: Record<SecondLangCode, string> = {
   ko: "스핀오프 / 파생작",
 };
 
-export function WordbookSettingsView({ initialPrefs }: { initialPrefs: WordbookPrefs }) {
+export function WordbookSettingsView({
+  initialPrefs,
+  aiModelSection,
+}: {
+  initialPrefs: WordbookPrefs;
+  aiModelSection?: React.ReactNode;
+}) {
   const [prefs, setPrefs] = useState<WordbookPrefs>(initialPrefs);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
 
@@ -52,22 +57,18 @@ export function WordbookSettingsView({ initialPrefs }: { initialPrefs: WordbookP
   const ubiquitousIpa = "/juːˈbɪk.wɪ.təs/";
 
   return (
-    <section className="wb-settings">
-      <div className="page-title">
-        <div className="page-title-main">
-          <h1>Words settings</h1>
+    <div className="wb-settings">
+      {status !== "idle" && (
+        <div className="wb-save-status" role="status" aria-live="polite">
           {status === "saving" && <span className="muted small">Saving…</span>}
           {status === "saved" && <span className="muted small">Saved</span>}
           {status === "error" && <span className="status error small">Could not save</span>}
         </div>
-        <Link href="/words" className="button small">
-          ← Back to Words
-        </Link>
-      </div>
+      )}
 
       {/* Second language */}
-      <div className="card wb-settings-card">
-        <h2>Second language</h2>
+      <section className="card wb-settings-card" aria-labelledby="wb-second-lang-heading">
+        <h2 id="wb-second-lang-heading">Second language</h2>
         <p className="muted small">
           Always explain English terms clearly in English, and optionally add a concise gloss in your preferred second language.
         </p>
@@ -113,11 +114,13 @@ export function WordbookSettingsView({ initialPrefs }: { initialPrefs: WordbookP
             {prefs.secondLangEnabled && ` (${secondLangShortLabel(prefs.secondLang)} enabled)`}
           </p>
         </div>
-      </div>
+      </section>
+
+      {aiModelSection}
 
       {/* Pronunciation */}
-      <div className="card wb-settings-card">
-        <h2>Pronunciation</h2>
+      <section className="card wb-settings-card" aria-labelledby="wb-pronunciation-heading">
+        <h2 id="wb-pronunciation-heading">Pronunciation</h2>
         <p className="muted small">
           Audio uses your browser’s built-in speech synthesis (zero storage, works for full phrases too).
         </p>
@@ -222,11 +225,11 @@ export function WordbookSettingsView({ initialPrefs }: { initialPrefs: WordbookP
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Reader behavior */}
-      <div className="card wb-settings-card">
-        <h2>Reader lookup</h2>
+      <section className="card wb-settings-card" aria-labelledby="wb-reader-lookup-heading">
+        <h2 id="wb-reader-lookup-heading">Reader lookup</h2>
         <label className="checkbox">
           <input
             type="checkbox"
@@ -237,11 +240,11 @@ export function WordbookSettingsView({ initialPrefs }: { initialPrefs: WordbookP
             Auto-save to Words when using <strong>Define</strong> in the article reader (like Kobo’s “My Words”)
           </span>
         </label>
-      </div>
+      </section>
 
       {/* Export */}
-      <div className="card wb-settings-card">
-        <h2>Export</h2>
+      <section className="card wb-settings-card" aria-labelledby="wb-export-heading">
+        <h2 id="wb-export-heading">Export</h2>
         <p className="muted small">
           Download your entire Wordbook anytime. CSV opens cleanly in Excel (including Chinese/CJK text).
         </p>
@@ -256,12 +259,7 @@ export function WordbookSettingsView({ initialPrefs }: { initialPrefs: WordbookP
             Download JSON
           </a>
         </div>
-      </div>
-
-      <p className="wb-settings-footer small muted">
-        Looking for account, AI model, or offline settings?{" "}
-        <Link href="/settings">All ReadSooner settings →</Link>
-      </p>
-    </section>
+      </section>
+    </div>
   );
 }

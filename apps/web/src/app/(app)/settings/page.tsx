@@ -14,9 +14,11 @@ import { CopyButton } from "@/components/copy-button";
 import { LocalDate } from "@/components/local-date";
 import { OfflineSettings } from "@/components/offline-settings";
 import { SettingsBackButton } from "@/components/settings-back-button";
+import { SettingsTabs, type SettingsTab } from "@/components/settings-tabs";
 import { SignOutButton } from "@/components/sign-in-button";
 import { SubmitButton } from "@/components/submit-button";
 import { TokenForm } from "@/components/token-form";
+import { WordbookSettingsView } from "@/components/wordbook-settings-view";
 import { getDb } from "@/db";
 import { HTML_LANG, LOCALES, LOCALE_NAMES } from "@/i18n/locales";
 import { getAllowance, renewalDate, shareValue } from "@/lib/allowance";
@@ -25,23 +27,37 @@ import { listFolders } from "@/lib/folders";
 import { emailInboxDomain, formatInboxAddress, getActiveInboxAddress } from "@/lib/inbox-address";
 import { getSettings, getSettingsView } from "@/lib/settings";
 import { listApiTokens } from "@/lib/tokens";
+import { getWordbookSettings } from "@/lib/wordbook";
+
+function parseSettingsTab(raw: string | string[] | undefined): SettingsTab {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (value === "read" || value === "words") return value;
+  return "general";
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Common");
   return { title: t("settings") };
 }
 
-export default async function SettingsPage() {
-  const user = await requireUser("/settings");
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string | string[] }>;
+}) {
+  const resolvedSearchParams = await searchParams;
+  const initialTab = parseSettingsTab(resolvedSearchParams.tab);
+  const user = await requireUser(initialTab === "general" ? "/settings" : `/settings?tab=${initialTab}`);
   const db = getDb();
   const inboxDomain = emailInboxDomain();
-  const [settings, modelView, tokens, folders, allowance, inboxAddress] = await Promise.all([
+  const [settings, modelView, tokens, folders, allowance, inboxAddress, wordbookPrefs] = await Promise.all([
     getSettings(db, user.id),
     getSettingsView(db, user.id, { isAdmin: isAdmin(user) }),
     listApiTokens(db, user.id),
     listFolders(db, user.id),
     getAllowance(db, user.id),
     inboxDomain ? getActiveInboxAddress(db, user.id) : Promise.resolve(null),
+    getWordbookSettings(db, user.id),
   ]);
   const fullInboxAddress = inboxAddress ? formatInboxAddress(inboxAddress.localPart, inboxDomain) : null;
   const [t, tCommon, format] = await Promise.all([
@@ -51,23 +67,22 @@ export default async function SettingsPage() {
   ]);
 
   const unavailableFeatures = new Set(modelView.unavailableCategories.map((c) => c.feature));
+  const readUnavailable = modelView.unavailableCategories.filter((c) => c.feature !== "wordbook");
+  const wordbookUnavailable = modelView.unavailableCategories.filter((c) => c.feature === "wordbook");
+
   const selectValueFor = (saved: string | null, feature: "summary" | "translation" | "qa" | "wordbook" | "youtube") =>
     !saved || unavailableFeatures.has(feature) ? "default" : saved;
-  const formKey = [
+
+  const readModelsFormKey = [
     modelView.selected.defaultModel ?? "default",
     modelView.selected.translationModel ?? "default",
     modelView.selected.qaModel ?? "default",
-    modelView.selected.wordbookModel ?? "default",
     modelView.selected.youtubeModel ?? "default",
   ].join(":");
+  const wordbookModelFormKey = modelView.selected.wordbookModel ?? "default";
 
-  return (
-    <div className="settings">
-      <div className="page-title">
-        <h1>{tCommon("settings")}</h1>
-        <SettingsBackButton />
-      </div>
-
+  const generalPanel = (
+    <>
       <section className="card" aria-labelledby="language-heading">
         <h2 id="language-heading">{t("languageHeading")}</h2>
         {/* Keyed by the saved choice so the form remounts showing it after a
@@ -91,6 +106,68 @@ export default async function SettingsPage() {
         </form>
       </section>
 
+      <section className="card" aria-labelledby="tokens-heading">
+        <h2 id="tokens-heading">{t("tokens.heading")}</h2>
+        <p className="muted">{t("tokens.intro", { apple: "Apple", firefox: "Firefox", chrome: "Chrome" })}</p>
+        <TokenForm />
+        {tokens.map((token) => (
+          <div key={token.id} className="token-row">
+            <div>
+              <strong>{token.name}</strong>
+              <div className="muted small">
+                {token.lastUsedAt
+                  ? t.rich("tokens.details", {
+                      prefix: token.tokenPrefix,
+                      code: (chunks) => <code>{chunks}</code>,
+                      created: () => <LocalDate value={token.createdAt} />,
+                      lastUsed: () => <LocalDate value={token.lastUsedAt!} />,
+                    })
+                  : t.rich("tokens.detailsNeverUsed", {
+                      prefix: token.tokenPrefix,
+                      code: (chunks) => <code>{chunks}</code>,
+                      created: () => <LocalDate value={token.createdAt} />,
+                    })}
+              </div>
+            </div>
+            <form action={revokeTokenAction}>
+              <input type="hidden" name="tokenId" value={token.id} />
+              <ConfirmButton className="button small danger" message={t("tokens.revokeConfirm", { name: token.name })}>
+                {t("tokens.revoke")}
+              </ConfirmButton>
+            </form>
+          </div>
+        ))}
+      </section>
+
+      <section className="card" aria-labelledby="devices-heading">
+        <h2 id="devices-heading">{t("devices.heading")}</h2>
+        <p className="muted">{t("devices.intro")}</p>
+        <ul>
+          <li>
+            <Link href="/help/firefox">{t("devices.firefox", { firefox: "Firefox" })}</Link>
+          </li>
+          <li>
+            <Link href="/help/chrome">{t("devices.chrome", { chrome: "Chrome" })}</Link>
+          </li>
+          <li>
+            <Link href="/help/safari">{t("devices.safari", { safari: "Safari", iphone: "iPhone", ipad: "iPad", mac: "Mac" })}</Link>
+          </li>
+          <li>
+            <Link href="/help/android">{t("devices.android", { android: "Android" })}</Link>
+          </li>
+        </ul>
+      </section>
+
+      <section className="card" aria-labelledby="account-heading">
+        <h2 id="account-heading">{t("account.heading")}</h2>
+        <p>{t.rich("account.signedInAs", { email: user.email, strong: (chunks) => <strong>{chunks}</strong> })}</p>
+        <SignOutButton />
+      </section>
+    </>
+  );
+
+  const readPanel = (
+    <>
       <section className="card" aria-labelledby="ai-models-heading">
         <h2 id="ai-models-heading">{t("summaries.heading")}</h2>
         {/* The share only: what the answers cost is the owner's to know. */}
@@ -101,15 +178,15 @@ export default async function SettingsPage() {
             <p className="muted small">{t("summaries.allowanceModels")}</p>
           </div>
         )}
-        {modelView.unavailableCategories.length > 0 && (
+        {readUnavailable.length > 0 && (
           <p className="muted small" role="status">
             {t("summaries.unavailableNotice", {
-              models: modelView.unavailableCategories.map((item) => item.modelId).join(", "),
+              models: readUnavailable.map((item) => item.modelId).join(", "),
             })}
           </p>
         )}
         {/* Keyed by the saved settings, as the language form is. */}
-        <form key={formKey} action={updateSettingsAction}>
+        <form key={readModelsFormKey} action={updateSettingsAction}>
           <div className="field">
             <label htmlFor="defaultModel">{t("summaries.defaultModel")}</label>
             <select
@@ -158,23 +235,6 @@ export default async function SettingsPage() {
             </select>
           </div>
           <div className="field">
-            <label htmlFor="wordbookModel">{t("summaries.wordbookModel")}</label>
-            <select
-              id="wordbookModel"
-              name="wordbookModel"
-              defaultValue={selectValueFor(modelView.selected.wordbookModel, "wordbook")}
-            >
-              <option value="default">
-                {t("summaries.defaultOption", { model: modelView.defaultLabels.wordbook })}
-              </option>
-              {modelView.selectableModels.map((model) => (
-                <option key={model.id} value={model.id}>
-                  {model.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
             <label htmlFor="youtubeModel">{t("summaries.youtubeModel")}</label>
             <select
               id="youtubeModel"
@@ -195,39 +255,6 @@ export default async function SettingsPage() {
             {tCommon("save")}
           </SubmitButton>
         </form>
-      </section>
-
-      <section className="card" aria-labelledby="tokens-heading">
-        <h2 id="tokens-heading">{t("tokens.heading")}</h2>
-        <p className="muted">{t("tokens.intro", { apple: "Apple", firefox: "Firefox", chrome: "Chrome" })}</p>
-        <TokenForm />
-        {tokens.map((token) => (
-          <div key={token.id} className="token-row">
-            <div>
-              <strong>{token.name}</strong>
-              <div className="muted small">
-                {token.lastUsedAt
-                  ? t.rich("tokens.details", {
-                      prefix: token.tokenPrefix,
-                      code: (chunks) => <code>{chunks}</code>,
-                      created: () => <LocalDate value={token.createdAt} />,
-                      lastUsed: () => <LocalDate value={token.lastUsedAt!} />,
-                    })
-                  : t.rich("tokens.detailsNeverUsed", {
-                      prefix: token.tokenPrefix,
-                      code: (chunks) => <code>{chunks}</code>,
-                      created: () => <LocalDate value={token.createdAt} />,
-                    })}
-              </div>
-            </div>
-            <form action={revokeTokenAction}>
-              <input type="hidden" name="tokenId" value={token.id} />
-              <ConfirmButton className="button small danger" message={t("tokens.revokeConfirm", { name: token.name })}>
-                {t("tokens.revoke")}
-              </ConfirmButton>
-            </form>
-          </div>
-        ))}
       </section>
 
       {inboxDomain && (
@@ -263,25 +290,6 @@ export default async function SettingsPage() {
           )}
         </section>
       )}
-
-      <section className="card" aria-labelledby="devices-heading">
-        <h2 id="devices-heading">{t("devices.heading")}</h2>
-        <p className="muted">{t("devices.intro")}</p>
-        <ul>
-          <li>
-            <Link href="/help/firefox">{t("devices.firefox", { firefox: "Firefox" })}</Link>
-          </li>
-          <li>
-            <Link href="/help/chrome">{t("devices.chrome", { chrome: "Chrome" })}</Link>
-          </li>
-          <li>
-            <Link href="/help/safari">{t("devices.safari", { safari: "Safari", iphone: "iPhone", ipad: "iPad", mac: "Mac" })}</Link>
-          </li>
-          <li>
-            <Link href="/help/android">{t("devices.android", { android: "Android" })}</Link>
-          </li>
-        </ul>
-      </section>
 
       <section className="card" aria-labelledby="folders-heading">
         <h2 id="folders-heading">{t("folders.heading")}</h2>
@@ -319,12 +327,64 @@ export default async function SettingsPage() {
           </a>
         </div>
       </section>
+    </>
+  );
 
-      <section className="card" aria-labelledby="account-heading">
-        <h2 id="account-heading">{t("account.heading")}</h2>
-        <p>{t.rich("account.signedInAs", { email: user.email, strong: (chunks) => <strong>{chunks}</strong> })}</p>
-        <SignOutButton />
-      </section>
+  const wordbookAiModelSection = (
+    <section className="card" aria-labelledby="wordbook-model-heading">
+      <h2 id="wordbook-model-heading">{t("summaries.wordbookHeading")}</h2>
+      {wordbookUnavailable.length > 0 && (
+        <p className="muted small" role="status">
+          {t("summaries.unavailableNotice", {
+            models: wordbookUnavailable.map((item) => item.modelId).join(", "),
+          })}
+        </p>
+      )}
+      <form key={wordbookModelFormKey} action={updateSettingsAction}>
+        <div className="field">
+          <label htmlFor="wordbookModel">{t("summaries.wordbookModel")}</label>
+          <select
+            id="wordbookModel"
+            name="wordbookModel"
+            defaultValue={selectValueFor(modelView.selected.wordbookModel, "wordbook")}
+          >
+            <option value="default">
+              {t("summaries.defaultOption", { model: modelView.defaultLabels.wordbook })}
+            </option>
+            {modelView.selectableModels.map((model) => (
+              <option key={model.id} value={model.id}>
+                {model.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <SubmitButton className="button primary" pendingText={tCommon("saving")}>
+          {tCommon("save")}
+        </SubmitButton>
+      </form>
+    </section>
+  );
+
+  const wordsPanel = <WordbookSettingsView initialPrefs={wordbookPrefs} aiModelSection={wordbookAiModelSection} />;
+
+  return (
+    <div className="settings">
+      <div className="page-title">
+        <h1>{tCommon("settings")}</h1>
+        <SettingsBackButton />
+      </div>
+      <SettingsTabs
+        initialTab={initialTab}
+        labels={{
+          nav: t("tabs.label"),
+          general: t("tabs.general"),
+          read: t("tabs.read"),
+          words: t("tabs.words"),
+        }}
+        general={generalPanel}
+        read={readPanel}
+        words={wordsPanel}
+      />
     </div>
   );
 }

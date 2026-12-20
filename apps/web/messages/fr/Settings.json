@@ -1,11 +1,18 @@
 {
   "Settings": {
+    "tabs": {
+      "label": "Sections des paramètres",
+      "general": "Général",
+      "read": "Lire",
+      "words": "Mots"
+    },
     "languageHeading": "Langue",
     "languageLabel": "Langue de l’interface",
     "languageAutomatic": "Automatique (langue de votre navigateur)",
     "languageHelp": "Les résumés sont rédigés dans la langue de chaque article, quel que soit votre choix ici.",
     "summaries": {
       "heading": "Modèles d’IA",
+      "wordbookHeading": "Modèle d’IA",
       "defaultModel": "Résumés",
       "translationModel": "Traductions des résumés",
       "qaModel": "Questions sur l’article",
