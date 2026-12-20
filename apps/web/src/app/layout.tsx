@@ -53,6 +53,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     // first paint; React leaves them to it (see appearanceScript).
     <html lang={HTML_LANG[locale]} className={fontVariables} suppressHydrationWarning>
       <head>
+        <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" sizes="180x180" />
         <style dangerouslySetInnerHTML={{ __html: APPEARANCE_CSS }} />
         <script
           nonce={requestHeaders.get("x-nonce") ?? undefined}

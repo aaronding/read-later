@@ -249,7 +249,8 @@ label.checkbox input {
 .appearance-button,
 .mobile-search-button,
 .settings-icon-button,
-.topbar-refresh-button {
+.topbar-refresh-button,
+.topbar-action-button {
   width: 36px;
   height: 36px;
   min-width: 36px;
@@ -260,16 +261,40 @@ label.checkbox input {
   background: transparent;
   color: var(--muted);
 }
+.topbar-action-slot {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.topbar-action-slot:empty {
+  display: none;
+}
+.topbar-action-button {
+  position: relative;
+}
+.topbar-action-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg);
+  pointer-events: none;
+}
 .appearance-button:hover,
 .mobile-search-button:hover,
 .settings-icon-button:hover,
-.topbar-refresh-button:hover {
+.topbar-refresh-button:hover,
+.topbar-action-button:hover {
   background: var(--surface-2);
   color: var(--text);
 }
 .appearance-button[aria-expanded="true"],
 .mobile-search-button.active,
-.settings-icon-button.active {
+.settings-icon-button.active,
+.topbar-action-button.active {
   background: var(--accent-soft);
   border-color: transparent;
   color: var(--accent);
@@ -294,7 +319,7 @@ label.checkbox input {
   margin-top: 8px;
   height: 42px;
 }
-.tabs a {
+.tabs > a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -305,17 +330,80 @@ label.checkbox input {
   white-space: nowrap;
   font-size: 0.95rem;
 }
-.tabs a svg {
+.tabs > a svg {
   flex: none;
 }
-.tabs a:hover {
+.tabs > a:hover {
   color: var(--text);
 }
-.tabs a[aria-current="page"],
-.tabs a[data-origin] {
+.tabs > a[aria-current="page"],
+.tabs > a[data-origin] {
   color: var(--text);
   border-bottom-color: var(--accent);
   font-weight: 600;
+}
+.tabs-action-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-left: auto;
+  padding-left: 12px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.tabs-inline-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 360px;
+}
+.tabs-inline-form input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 0.85rem;
+  border-radius: 8px;
+}
+.tabs-inline-form .button {
+  flex: none;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 12px;
+  font-size: 0.84rem;
+  border-radius: 8px;
+}
+.tabs-action {
+  min-height: 28px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  white-space: nowrap;
+  gap: 4px;
+}
+.tabs-mobile-toggle {
+  display: none;
+}
+.tabs-action.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.tabs-action.active:hover {
+  background: var(--accent);
+  color: #fff;
+}
+.capture-panel {
+  display: none;
+  margin-bottom: 12px;
+}
+.capture-cancel {
+  flex: none;
+}
+.capture-feedback {
+  margin-bottom: 10px;
 }
 
 @media (max-width: 640px) {
@@ -329,9 +417,26 @@ label.checkbox input {
     gap: 0;
     margin-left: -8px;
   }
-  .tabs a {
+  .tabs > a {
     padding: 8px 8px 10px;
     font-size: 0.9rem;
+  }
+  .tabs-action-slot {
+    flex: none;
+    padding-left: 4px;
+  }
+  .tabs-inline-form {
+    display: none;
+  }
+  .tabs-mobile-toggle {
+    display: inline-flex;
+  }
+  .capture-panel {
+    display: block;
+  }
+  .tabs-action {
+    padding: 3px 8px;
+    font-size: 0.78rem;
   }
 }
 /* Topbar search icon button & expandable overlay (desktop + mobile) */
@@ -392,8 +497,35 @@ label.checkbox input {
     transform: rotate(360deg);
   }
 }
+.spinner-icon {
+  animation: spin 0.7s linear infinite;
+}
+.toolbar-refresh-button {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.toolbar-refresh-button:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
 @media (prefers-reduced-motion: reduce) {
-  .refresh-button.refreshing svg {
+  .refresh-button.refreshing svg,
+  .spinner-icon {
     animation: none;
   }
 }
@@ -2696,6 +2828,33 @@ textarea {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 650;
+}
+@media (max-width: 640px) {
+  .page-title {
+    gap: 6px 8px;
+  }
+  .subtabs {
+    gap: 2px;
+  }
+  .subtabs a,
+  .subtabs button {
+    padding: 4px 9px;
+    font-size: 0.88rem;
+  }
+  .page-title-actions .sort-menu-trigger {
+    padding: 4px 8px;
+    gap: 4px;
+    font-size: 0.82rem;
+  }
+  .page-title-actions {
+    gap: 4px;
+  }
+  .toolbar-refresh-button {
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    min-height: 34px;
+  }
 }
 
 /* Admin AI models management */

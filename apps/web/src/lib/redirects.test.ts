@@ -9,7 +9,7 @@ describe("safeRedirectPath", () => {
 
   it("refuses anything a browser would send to another site", () => {
     for (const value of ["//evil.com", "/\\evil.com", "/\t/evil.com", "/\n/evil.com", "https://evil.com", "evil.com", "", null]) {
-      expect(safeRedirectPath(value), String(value)).toBe("/inbox");
+      expect(safeRedirectPath(value), String(value)).toBe("/read");
     }
   });
 });

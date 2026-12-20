@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ConfirmSharePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const url = parseHttpUrl(typeof params.url === "string" ? params.url : "");
-  await requireUser(url ? `/share/confirm?url=${encodeURIComponent(url.href)}` : "/inbox");
+  await requireUser(url ? `/share/confirm?url=${encodeURIComponent(url.href)}` : "/read");
   const title = typeof params.title === "string" ? params.title.slice(0, 300) : "";
   const [t, tCommon] = await Promise.all([getTranslations("Share"), getTranslations("Common")]);
   return (
@@ -39,7 +39,7 @@ export default async function ConfirmSharePage({ searchParams }: { searchParams:
           <p className="muted">{t("noLink")}</p>
         )}
         <p>
-          <Link href="/inbox">{t("goToInbox")}</Link>
+          <Link href="/read">{t("goToInbox")}</Link>
         </p>
       </div>
     </main>

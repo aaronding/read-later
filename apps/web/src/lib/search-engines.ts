@@ -14,6 +14,7 @@ export const PUBLIC_PAGES = ["/", "/about", "/privacy", ...HELP_TOPICS.map(helpH
  */
 export const DISALLOWED_PATHS = [
   "/api/",
+  "/read",
   "/inbox",
   "/triage",
   "/favorites",

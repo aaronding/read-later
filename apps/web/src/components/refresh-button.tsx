@@ -1,45 +1,31 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
-import { RefreshIcon } from "./icons";
+import { RefreshIcon, SpinnerIcon } from "./icons";
 
-/** Shared top-bar icon button that reloads the current page from the server. */
-export function RefreshButton() {
+/**
+ * Compact icon button placed right before Sort in Read & Words toolbars.
+ * Replaces the refresh icon with a spinner while refreshing or revalidating.
+ */
+export function RefreshButton({
+  busy,
+  onRefresh,
+}: {
+  busy: boolean;
+  onRefresh: () => void;
+}) {
   const t = useTranslations("Common");
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
-  const [spinning, setSpinning] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, []);
-
-  function refresh() {
-    setSpinning(true);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setSpinning(false), 450);
-    startTransition(() => {
-      router.refresh();
-    });
-  }
-
-  const busy = isPending || spinning;
   return (
     <button
       type="button"
-      className={`button topbar-refresh-button refresh-button${busy ? " refreshing" : ""}`}
-      onClick={refresh}
-      disabled={isPending}
-      aria-busy={isPending}
+      className="button small icon-only toolbar-refresh-button"
+      onClick={onRefresh}
+      disabled={busy}
+      aria-busy={busy}
       aria-label={t("refresh")}
       title={t("refresh")}
     >
-      <RefreshIcon size={18} />
+      {busy ? <SpinnerIcon size={18} /> : <RefreshIcon size={18} />}
     </button>
   );
 }

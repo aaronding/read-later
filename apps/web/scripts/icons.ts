@@ -22,7 +22,7 @@ const icons: [source: string, size: number, target: URL, padding?: number][] = [
   ["icon.svg", 192, web("public/icons/icon-192.png")],
   ["icon.svg", 512, web("public/icons/icon-512.png")],
   ["maskable.svg", 512, web("public/icons/maskable-512.png")],
-  ["apple-icon.svg", 180, web("src/app/apple-icon.png")],
+  ["apple-icon.svg", 180, web("public/icons/apple-touch-icon.png")],
   ["icon.svg", 128, store("icon-128.png"), 16],
 ];
 
@@ -41,7 +41,7 @@ for (const [source, size, target, padding = 0] of icons) {
   await image.png({ compressionLevel: 9 }).toFile(fileURLToPath(target));
 }
 // The favicon, and the light and dark logos the pages show.
-copyFileSync(logo("icon-small.svg"), web("src/app/icon.svg"));
+copyFileSync(logo("icon-small.svg"), web("public/icons/favicon.svg"));
 copyFileSync(logo("mark.svg"), web("public/icons/logo.svg"));
 copyFileSync(logo("mark-dark.svg"), web("public/icons/logo-dark.svg"));
 console.log(`Wrote ${icons.length} PNG icons and 3 SVGs.`);

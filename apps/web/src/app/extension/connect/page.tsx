@@ -16,7 +16,7 @@ export default async function ConnectExtensionPage({ searchParams }: { searchPar
   const params = await searchParams;
   const request = parseConnectRequest(params.redirect_uri, params.state);
   const user = await requireUser(
-    request ? `/extension/connect?${new URLSearchParams({ redirect_uri: request.redirectUri, state: request.state })}` : "/inbox",
+    request ? `/extension/connect?${new URLSearchParams({ redirect_uri: request.redirectUri, state: request.state })}` : "/read",
   );
   const [t, name] = await Promise.all([getTranslations("Connect"), extensionTokenName()]);
   return (
@@ -39,7 +39,7 @@ export default async function ConnectExtensionPage({ searchParams }: { searchPar
           <>
             <p className="muted">{t("invalid", { app: APP_NAME })}</p>
             <p>
-              <Link href="/inbox">{t("goToInbox")}</Link>
+              <Link href="/read">{t("goToInbox")}</Link>
             </p>
           </>
         )}

@@ -72,6 +72,7 @@ export function SettingsButton() {
   return (
     <Link
       href={href}
+      prefetch={false}
       className={`button settings-icon-button${inWords ? " words-mode" : ""}${active ? " active" : ""}`}
       aria-label={label}
       title={label}

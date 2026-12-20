@@ -20,7 +20,7 @@ export default function OfflinePage() {
   return (
     <div className="shell">
       <header className="site-header">
-        <a href="/inbox" className="brand" aria-label={APP_NAME}>
+        <a href="/read" className="brand" aria-label={APP_NAME}>
           <Logo size={28} />
           <span className="brand-name">{APP_NAME}</span>
         </a>

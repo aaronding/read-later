@@ -11,7 +11,7 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     short_name: APP_SHORT_NAME,
     description: t("tagline"),
     id: "/",
-    start_url: "/inbox",
+    start_url: "/read",
     scope: "/",
     display: "standalone",
     background_color: "#fbfaf7",

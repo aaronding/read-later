@@ -1,5 +1,6 @@
 import { useTranslations } from "next-intl";
 import Link from "next/link";
+import type { SerializedArticleItem } from "@/app/api/read/route";
 import { archiveAction, favoriteAction } from "@/app/actions";
 import { displayHostname } from "@/lib/favicon";
 import type { ArticleListItem } from "@/lib/library";
@@ -12,7 +13,15 @@ import { SiteIcon } from "./site-icon";
 import { SubmitButton } from "./submit-button";
 
 /** An article in a list. `from` is the list's address, which the reader goes back to. */
-export function ArticleCard({ item, from }: { item: ArticleListItem; from: string }) {
+export function ArticleCard({
+  item,
+  from,
+  onMutate,
+}: {
+  item: ArticleListItem | SerializedArticleItem;
+  from: string;
+  onMutate?: () => void;
+}) {
   const t = useTranslations("Common");
   const title = item.title || displayHostname(item.url);
   return (
@@ -44,7 +53,13 @@ export function ArticleCard({ item, from }: { item: ArticleListItem; from: strin
         hasSummary={Boolean(item.tldr)}
       />
       <div className="card-actions">
-        <form action={archiveAction} className="inline-form">
+        <form
+          action={async (formData) => {
+            await archiveAction(formData);
+            onMutate?.();
+          }}
+          className="inline-form"
+        >
           <input type="hidden" name="id" value={item.id} />
           <input type="hidden" name="archived" value={item.archivedAt ? "false" : "true"} />
           <SubmitButton className="button small ghost">
@@ -52,7 +67,13 @@ export function ArticleCard({ item, from }: { item: ArticleListItem; from: strin
             {item.archivedAt ? t("moveToInbox") : t("archiveAction")}
           </SubmitButton>
         </form>
-        <form action={favoriteAction} className="inline-form">
+        <form
+          action={async (formData) => {
+            await favoriteAction(formData);
+            onMutate?.();
+          }}
+          className="inline-form"
+        >
           <input type="hidden" name="id" value={item.id} />
           <input type="hidden" name="favorite" value={item.favorite ? "false" : "true"} />
           <SubmitButton className="button small ghost">

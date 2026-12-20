@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import type { LibrarySortDir, LibrarySortField, LibraryView } from "@/lib/library";
+import { readHref } from "@/lib/reader-origin";
 import { SortMenu } from "./sort-menu";
 
 const OPTIONS = [
@@ -28,16 +29,15 @@ export function LibrarySort({
       dir={dir}
       options={OPTIONS}
       onChange={(nextSort, nextDir) => {
-        const params = new URLSearchParams(keep);
+        const next: Record<string, string | undefined> = { ...keep };
         if (nextSort === "date" && nextDir === "desc") {
-          params.delete("sort");
-          params.delete("dir");
+          delete next.sort;
+          delete next.dir;
         } else {
-          params.set("sort", nextSort);
-          params.set("dir", nextDir);
+          next.sort = nextSort;
+          next.dir = nextDir;
         }
-        const qs = params.toString();
-        router.push(`/${view}${qs ? `?${qs}` : ""}`);
+        router.push(readHref(view, next));
       }}
     />
   );

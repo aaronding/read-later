@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { WordStatus } from "@/db/schema";
 import { fuzzyMatches } from "@/lib/fuzzy";
+import { getWordsCache, isWordsStale, saveWordsSnapshot, setWordsCache } from "@/lib/swr-cache";
 import type { SerializedWordEntry } from "@/lib/wordbook";
 import type { WordLookupResult } from "@/lib/wordbook-ai";
-import { speakWord, type WordbookPrefs } from "@/lib/wordbook-prefs";
-import { CheckIcon, TrashIcon, VolumeIcon } from "./icons";
+import { DEFAULT_WORDBOOK_PREFS, speakWord, type WordbookPrefs } from "@/lib/wordbook-prefs";
+import { CheckIcon, PlusIcon, ReviewIcon, TrashIcon, VolumeIcon } from "./icons";
+import { RefreshButton } from "./refresh-button";
 import { SortMenu, type SortDirection } from "./sort-menu";
 
 const WORD_SORT_OPTIONS = [
@@ -16,7 +19,27 @@ const WORD_SORT_OPTIONS = [
   { value: "lookups", label: "Lookups" },
   { value: "term", label: "Word" },
 ] as const;
-type WordSortField = (typeof WORD_SORT_OPTIONS)[number]["value"];
+export type WordSortField = (typeof WORD_SORT_OPTIONS)[number]["value"];
+export type WordsView = "all" | WordStatus;
+
+function wordsHref(opts: {
+  view?: WordsView;
+  tag?: string | null;
+  sort?: WordSortField;
+  dir?: SortDirection;
+  q?: string;
+}): string {
+  const params = new URLSearchParams();
+  if (opts.view && opts.view !== "all") params.set("view", opts.view);
+  if (opts.q?.trim()) params.set("q", opts.q.trim());
+  if (opts.tag) params.set("tag", opts.tag);
+  if (opts.sort && opts.dir && !(opts.sort === "date" && opts.dir === "desc")) {
+    params.set("sort", opts.sort);
+    params.set("dir", opts.dir);
+  }
+  const qs = params.toString();
+  return qs ? `/words?${qs}` : "/words";
+}
 
 function NoteIcon() {
   return (
@@ -85,33 +108,123 @@ function renderPronunciation(
 export function WordbookView({
   initialWords,
   initialPrefs,
-  initialQuery = "",
+  initialQuery,
+  initialView,
+  initialTag,
+  initialSort,
+  initialDir,
 }: {
-  initialWords: SerializedWordEntry[];
-  initialPrefs: WordbookPrefs;
+  initialWords?: SerializedWordEntry[];
+  initialPrefs?: WordbookPrefs;
   initialQuery?: string;
-}) {
+  initialView?: WordsView;
+  initialTag?: string | null;
+  initialSort?: WordSortField;
+  initialDir?: SortDirection;
+} = {}) {
   const router = useRouter();
-  const [prefs, setPrefs] = useState<WordbookPrefs>(initialPrefs);
-  const [words, setWords] = useState<SerializedWordEntry[]>(initialWords);
+  const searchParams = useSearchParams();
 
-  // Sync server refreshes (e.g. Refresh button after adding a word on another device).
+  const [prefs, setPrefs] = useState<WordbookPrefs>(() => {
+    if (initialPrefs) return initialPrefs;
+    return getWordsCache()?.data.prefs ?? DEFAULT_WORDBOOK_PREFS;
+  });
+  const [words, setWords] = useState<SerializedWordEntry[]>(() => {
+    if (initialWords) return initialWords;
+    return getWordsCache()?.data.words ?? [];
+  });
+  const [loaded, setLoaded] = useState<boolean>(() => Boolean(initialWords || getWordsCache()));
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Seed client cache from SSR props on mount.
   useEffect(() => {
-    setWords(initialWords);
-  }, [initialWords]);
+    if (initialWords && initialPrefs && !getWordsCache()) {
+      setWordsCache({ words: initialWords, prefs: initialPrefs });
+    }
+  }, [initialWords, initialPrefs]);
+
+  const fetchWords = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const res = await fetch("/api/words", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as { words: SerializedWordEntry[]; settings: WordbookPrefs };
+      setWordsCache({ words: data.words, prefs: data.settings });
+      setWords(data.words);
+      setPrefs(data.settings);
+      setLoaded(true);
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
-    setPrefs(initialPrefs);
-  }, [initialPrefs]);
+    const entry = getWordsCache();
+    if (entry) {
+      setWords(entry.data.words);
+      setPrefs(entry.data.prefs);
+      setLoaded(true);
+      if (isWordsStale()) {
+        void fetchWords();
+      }
+    } else {
+      void fetchWords();
+    }
+  }, [fetchWords]);
+
+  function updateWords(updater: (prev: SerializedWordEntry[]) => SerializedWordEntry[]) {
+    setWords((prev) => {
+      const next = updater(prev);
+      saveWordsSnapshot(next);
+      return next;
+    });
+  }
+
+  const effectiveQuery = searchParams.get("q") ?? initialQuery ?? "";
+  const urlView = searchParams.get("view");
+  const resolvedView: WordsView =
+    urlView === "learning" || urlView === "known" ? urlView : initialView ?? "all";
+  const resolvedTag = searchParams.get("tag") || initialTag || null;
+  const urlSort = searchParams.get("sort");
+  const urlDir = searchParams.get("dir");
+  const resolvedSort: WordSortField =
+    urlSort === "lookups" || urlSort === "term" ? urlSort : initialSort ?? "date";
+  const resolvedDir: SortDirection =
+    urlDir === "asc" || urlDir === "desc" ? urlDir : initialDir ?? (resolvedSort === "term" ? "asc" : "desc");
+
   const [input, setInput] = useState("");
   const [lookingUp, setLookingUp] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [questionPreview, setQuestionPreview] = useState<Extract<WordLookupResult, { kind: "question" }> | null>(null);
 
-  const [statusFilter, setStatusFilter] = useState<"all" | WordStatus>("all");
-  const [tagFilter, setTagFilter] = useState<string | null>(null);
-  const [sortBy, setSortBy] = useState<WordSortField>("date");
-  const [sortDir, setSortDir] = useState<SortDirection>("desc");
+  const [statusFilter, setStatusFilter] = useState<WordsView>(resolvedView);
+  const [tagFilter, setTagFilter] = useState<string | null>(resolvedTag);
+  const [sortBy, setSortBy] = useState<WordSortField>(resolvedSort);
+  const [sortDir, setSortDir] = useState<SortDirection>(resolvedDir);
+
+  useEffect(() => {
+    setStatusFilter(resolvedView);
+  }, [resolvedView]);
+
+  useEffect(() => {
+    setTagFilter(resolvedTag);
+  }, [resolvedTag]);
+
+  useEffect(() => {
+    setSortBy(resolvedSort);
+    setSortDir(resolvedDir);
+  }, [resolvedSort, resolvedDir]);
+
+  function updateUrl(next: { view?: WordsView; tag?: string | null; sort?: WordSortField; dir?: SortDirection }) {
+    const href = wordsHref({
+      view: next.view ?? statusFilter,
+      tag: "tag" in next ? next.tag : tagFilter,
+      sort: next.sort ?? sortBy,
+      dir: next.dir ?? sortDir,
+      q: effectiveQuery,
+    });
+    window.history.replaceState(null, "", href);
+  }
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
@@ -130,6 +243,21 @@ export function WordbookView({
   const [reviewing, setReviewing] = useState(false);
   const [reviewIndex, setReviewIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
+  const [lookupOpen, setLookupOpen] = useState(false);
+  const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
+  const [tabsSlot, setTabsSlot] = useState<HTMLElement | null>(null);
+  const lookupInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setTopbarSlot(document.getElementById("topbar-action-slot"));
+    setTabsSlot(document.getElementById("tabs-action-slot"));
+  }, []);
+
+  useEffect(() => {
+    if (lookupOpen) {
+      lookupInputRef.current?.focus();
+    }
+  }, [lookupOpen]);
 
   const learningWords = useMemo(() => words.filter((w) => w.status === "learning"), [words]);
   const knownCount = words.length - learningWords.length;
@@ -143,7 +271,7 @@ export function WordbookView({
   }, [words]);
 
   const filteredWords = useMemo(() => {
-    const q = initialQuery.trim();
+    const q = effectiveQuery.trim();
     const list = words.filter((w) => {
       if (statusFilter !== "all" && w.status !== statusFilter) return false;
       if (tagFilter && !w.tags.includes(tagFilter)) return false;
@@ -173,7 +301,7 @@ export function WordbookView({
       return [...list].sort((a, b) => a.term.localeCompare(b.term) * mul);
     }
     return [...list].sort((a, b) => a.updatedAt.localeCompare(b.updatedAt) * mul);
-  }, [words, statusFilter, tagFilter, initialQuery, sortBy, sortDir]);
+  }, [words, statusFilter, tagFilter, effectiveQuery, sortBy, sortDir]);
 
   async function handleLookup(overrideText?: string) {
     const text = (overrideText ?? input).trim();
@@ -197,14 +325,14 @@ export function WordbookView({
       }
       if (data.result.kind === "question") {
         setQuestionPreview(data.result);
-        if (initialQuery.trim()) router.replace("/words");
+        if (effectiveQuery.trim()) window.history.replaceState(null, "", "/words");
       } else if (data.savedEntry) {
         const saved = data.savedEntry;
-        setWords((prev) => [saved, ...prev.filter((w) => w.id !== saved.id)]);
+        updateWords((prev) => [saved, ...prev.filter((w) => w.id !== saved.id)]);
         setExpandedId(saved.id);
         setQuestionPreview(null);
         setInput("");
-        if (initialQuery.trim()) router.replace("/words");
+        if (effectiveQuery.trim()) window.history.replaceState(null, "", "/words");
       }
     } catch (error) {
       setLookupError(error instanceof Error ? error.message : "Lookup failed");
@@ -224,27 +352,27 @@ export function WordbookView({
     });
     if (!res.ok) return null;
     const data = (await res.json()) as { entry: SerializedWordEntry };
-    setWords((prev) => prev.map((w) => (w.id === id ? data.entry : w)));
+    updateWords((prev) => prev.map((w) => (w.id === id ? data.entry : w)));
     return data.entry;
   }
 
   async function toggleStatus(word: SerializedWordEntry) {
     const nextStatus: WordStatus = word.status === "learning" ? "known" : "learning";
-    setWords((prev) => prev.map((w) => (w.id === word.id ? { ...w, status: nextStatus } : w)));
+    updateWords((prev) => prev.map((w) => (w.id === word.id ? { ...w, status: nextStatus } : w)));
     const updated = await patchWord(word.id, { status: nextStatus });
     if (!updated) {
-      setWords((prev) => prev.map((w) => (w.id === word.id ? { ...w, status: word.status } : w)));
+      updateWords((prev) => prev.map((w) => (w.id === word.id ? { ...w, status: word.status } : w)));
     }
   }
 
   async function deleteWord(id: string) {
     const previous = words;
     setConfirmDeleteId(null);
-    setWords((prev) => prev.filter((w) => w.id !== id));
+    updateWords((prev) => prev.filter((w) => w.id !== id));
     if (expandedId === id) setExpandedId(null);
     const res = await fetch(`/api/words/${id}`, { method: "DELETE" });
     if (!res.ok) {
-      setWords(previous);
+      updateWords(() => previous);
     }
   }
 
@@ -435,7 +563,7 @@ export function WordbookView({
                     className="button"
                     onClick={() => {
                       void patchWord(current.id, { status: "known", reviewed: true });
-                      setWords((prev) =>
+                      updateWords((prev) =>
                         prev.map((w) => (w.id === current.id ? { ...w, status: "known" } : w)),
                       );
                       setConfirmDeleteId(null);
@@ -489,38 +617,114 @@ export function WordbookView({
 
   return (
     <section className="wb-page">
-      {/* Smart quick-add / ask bar (mirrors AddUrlForm) */}
-      <form
-        className="sticky-capture wb-lookup-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void handleLookup();
-        }}
-      >
-        <div className="add-url">
-          <label htmlFor="wb-lookup" className="visually-hidden">
-            Look up a word, phrase, or ask a question
-          </label>
-          <input
-            id="wb-lookup"
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Look up a word, phrase, or ask a question…"
-            autoComplete="off"
-            required
-            disabled={lookingUp}
-          />
-          <button type="submit" className="button primary" disabled={lookingUp}>
-            {lookingUp ? "Looking up…" : "Look up"}
-          </button>
-        </div>
-        {lookupError && (
-          <p className="form-message status error" role="alert">
-            {lookupError}
-          </p>
+      {topbarSlot &&
+        createPortal(
+          <button
+            type="button"
+            className="button topbar-action-button"
+            disabled={learningWords.length === 0}
+            aria-label={`Review (${learningWords.length})`}
+            title={`Review (${learningWords.length})`}
+            onClick={() => {
+              setReviewIndex(0);
+              setRevealed(false);
+              setReviewing(true);
+            }}
+          >
+            <ReviewIcon size={18} />
+            {learningWords.length > 0 && (
+              <span className="topbar-action-dot" aria-hidden="true" />
+            )}
+          </button>,
+          topbarSlot,
         )}
-      </form>
+      {tabsSlot &&
+        createPortal(
+          <>
+            <form
+              className="tabs-inline-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleLookup();
+              }}
+            >
+              <label htmlFor="wb-lookup-inline" className="visually-hidden">
+                Look up a word, phrase, or ask a question
+              </label>
+              <input
+                id="wb-lookup-inline"
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Look up a word, phrase, or ask…"
+                autoComplete="off"
+                required
+                disabled={lookingUp}
+              />
+              <button type="submit" className="button primary" disabled={lookingUp}>
+                {lookingUp ? "…" : "Look up"}
+              </button>
+            </form>
+            <button
+              type="button"
+              className={`button small tinted tabs-action tabs-mobile-toggle${lookupOpen ? " active" : ""}`}
+              aria-expanded={lookupOpen}
+              aria-controls="wb-lookup-panel"
+              onClick={() => setLookupOpen((v) => !v)}
+            >
+              <PlusIcon size={14} />
+              <span>Look up</span>
+            </button>
+          </>,
+          tabsSlot,
+        )}
+      {/* Smart quick-add / ask bar (mobile expandable panel) */}
+      {lookupOpen && (
+        <form
+          id="wb-lookup-panel"
+          className="sticky-capture capture-panel wb-lookup-form"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setLookupOpen(false);
+          }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleLookup();
+          }}
+        >
+          <div className="add-url">
+            <label htmlFor="wb-lookup" className="visually-hidden">
+              Look up a word, phrase, or ask a question
+            </label>
+            <input
+              ref={lookupInputRef}
+              id="wb-lookup"
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Look up a word, phrase, or ask a question…"
+              autoComplete="off"
+              required
+              disabled={lookingUp}
+            />
+            <button type="submit" className="button primary" disabled={lookingUp}>
+              {lookingUp ? "Looking up…" : "Look up"}
+            </button>
+            <button
+              type="button"
+              className="button ghost small capture-cancel"
+              onClick={() => setLookupOpen(false)}
+              aria-label="Cancel"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+      {lookupError && (
+        <p className="form-message capture-feedback status error" role="alert">
+          {lookupError}
+        </p>
+      )}
 
       {/* Inline AI answer card (when user asks a question instead of a word) */}
       {questionPreview && (
@@ -552,51 +756,56 @@ export function WordbookView({
         </div>
       )}
 
-      {/* Unified header row matching Read: segmented sub-tabs on left; Review, Sort, Refresh on right */}
+      {/* Unified header row matching Read: segmented sub-tabs on left; Sort on right */}
       <div className="page-title">
         <div className="page-title-main">
           <div className="subtabs" role="group" aria-label="Filter by status">
             <button
               type="button"
               className={statusFilter === "all" ? "active" : undefined}
-              onClick={() => setStatusFilter("all")}
+              onClick={() => {
+                setStatusFilter("all");
+                updateUrl({ view: "all" });
+              }}
             >
               All
             </button>
             <button
               type="button"
               className={statusFilter === "learning" ? "active" : undefined}
-              onClick={() => setStatusFilter("learning")}
+              onClick={() => {
+                setStatusFilter("learning");
+                updateUrl({ view: "learning" });
+              }}
             >
               Learning
             </button>
             <button
               type="button"
               className={statusFilter === "known" ? "active" : undefined}
-              onClick={() => setStatusFilter("known")}
+              onClick={() => {
+                setStatusFilter("known");
+                updateUrl({ view: "known" });
+              }}
             >
               Known
             </button>
           </div>
-          {initialQuery.trim() && (
+          {effectiveQuery.trim() && (
             <span className="muted small">
-              Matching “{initialQuery.trim()}” · <Link href="/words">Clear</Link>
+              Matching “{effectiveQuery.trim()}” ·{" "}
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => window.history.replaceState(null, "", wordsHref({ view: statusFilter }))}
+              >
+                Clear
+              </button>
             </span>
           )}
         </div>
         <div className="page-title-actions">
-          <button
-            type="button"
-            className="button small tinted"
-            disabled={learningWords.length === 0}
-            onClick={() => {
-              setReviewIndex(0);
-              setRevealed(false);
-              setReviewing(true);
-            }}
-          >
-            Review ({learningWords.length})
-          </button>
+          <RefreshButton busy={refreshing} onRefresh={() => void fetchWords()} />
           <SortMenu
             label="Sort words"
             value={sortBy}
@@ -605,6 +814,7 @@ export function WordbookView({
             onChange={(nextField, nextDir) => {
               setSortBy(nextField);
               setSortDir(nextDir);
+              updateUrl({ sort: nextField, dir: nextDir });
             }}
           />
         </div>
@@ -618,7 +828,11 @@ export function WordbookView({
               key={tag}
               type="button"
               className={`chip${tagFilter === tag ? " active" : ""}`}
-              onClick={() => setTagFilter((cur) => (cur === tag ? null : tag))}
+              onClick={() => {
+                const nextTag = tagFilter === tag ? null : tag;
+                setTagFilter(nextTag);
+                updateUrl({ tag: nextTag });
+              }}
             >
               #{tag} <span className="muted">{count}</span>
             </button>
@@ -627,7 +841,9 @@ export function WordbookView({
       )}
 
       {/* Word list */}
-      {words.length === 0 ? (
+      {!loaded ? (
+        <p className="empty muted">Loading…</p>
+      ) : words.length === 0 ? (
         <p className="empty">
           Your Wordbook is empty. Type any English word, phrase, or question above — or highlight text while reading an article.
         </p>

@@ -137,7 +137,7 @@ export async function triageAction(formData: FormData) {
 export async function saveSharedLinkAction(formData: FormData) {
   const user = await requireUser();
   const url = parseHttpUrl(String(formData.get("url") ?? ""));
-  if (!url) redirect("/inbox?shared=nolink");
+  if (!url) redirect("/read?shared=nolink");
   const result = await saveArticle(getDb(), {
     userId: user.id,
     url: url.href,
@@ -145,7 +145,7 @@ export async function saveSharedLinkAction(formData: FormData) {
     source: "android",
   });
   if (result.queued) scheduleJobProcessing();
-  redirect(`/inbox?saved=${saveNotice(result)}`);
+  redirect(`/read?saved=${saveNotice(result)}`);
 }
 
 export interface SaveUrlState {

@@ -19,7 +19,7 @@ export async function GET(request: Request): Promise<Response> {
     return seeOther(`/sign-in?next=${encodeURIComponent(`/share?${params.toString()}`)}`);
   }
   const url = sharedUrl(params);
-  if (!url) return seeOther("/inbox?shared=nolink");
+  if (!url) return seeOther("/read?shared=nolink");
   if (shareNeedsConfirmation(request.headers)) {
     const query = new URLSearchParams({ url, ...(params.get("title") ? { title: params.get("title")! } : {}) });
     return seeOther(`/share/confirm?${query.toString()}`);
@@ -32,5 +32,5 @@ export async function GET(request: Request): Promise<Response> {
     source: "android",
   });
   if (result.queued) scheduleJobProcessing();
-  return seeOther(`/inbox?saved=${saveNotice(result)}`);
+  return seeOther(`/read?saved=${saveNotice(result)}`);
 }

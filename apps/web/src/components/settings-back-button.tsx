@@ -12,7 +12,7 @@ export function SettingsBackButton() {
         if (typeof window !== "undefined" && window.history.length > 1) {
           router.back();
         } else {
-          router.push("/inbox");
+          router.push("/read");
         }
       }}
     >
