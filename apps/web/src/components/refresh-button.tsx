@@ -18,14 +18,14 @@ export function RefreshButton({
   return (
     <button
       type="button"
-      className="button small icon-only toolbar-refresh-button"
+      className="button icon-only toolbar-refresh-button"
       onClick={onRefresh}
       disabled={busy}
       aria-busy={busy}
       aria-label={t("refresh")}
       title={t("refresh")}
     >
-      {busy ? <SpinnerIcon size={18} /> : <RefreshIcon size={18} />}
+      {busy ? <SpinnerIcon size={20} /> : <RefreshIcon size={22} />}
     </button>
   );
 }

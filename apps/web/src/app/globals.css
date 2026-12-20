@@ -500,7 +500,7 @@ label.checkbox input {
 .spinner-icon {
   animation: spin 0.7s linear infinite;
 }
-.toolbar-refresh-button {
+.button.toolbar-refresh-button {
   width: 36px;
   min-width: 36px;
   height: 36px;
@@ -510,7 +510,10 @@ label.checkbox input {
   background: transparent;
   color: var(--muted);
 }
-.toolbar-refresh-button:hover {
+.button.toolbar-refresh-button svg {
+  flex: none;
+}
+.button.toolbar-refresh-button:hover {
   background: var(--surface-2);
   color: var(--text);
 }
@@ -2508,7 +2511,7 @@ textarea {
   }
 }
 
-/* Context-aware topbar settings gear */
+/* Topbar settings gear */
 .settings-icon-button.active {
   background: var(--accent-soft);
   border-color: var(--accent);
@@ -2533,18 +2536,18 @@ textarea {
   white-space: nowrap;
 }
 
-/* Words settings page */
+/* Words settings cards inside Settings */
 .wb-settings {
-  display: grid;
-  gap: 14px;
+  display: block;
+}
+.wb-save-status {
+  margin-bottom: 10px;
 }
 .wb-settings-card {
-  padding: 16px 18px;
   display: grid;
   gap: 12px;
 }
 .wb-settings-card h2 {
-  font-size: 1.05rem;
   margin: 0;
 }
 .wb-settings-card > p {
@@ -2849,7 +2852,7 @@ textarea {
   .page-title-actions {
     gap: 4px;
   }
-  .toolbar-refresh-button {
+  .button.toolbar-refresh-button {
     width: 34px;
     min-width: 34px;
     height: 34px;
@@ -3033,7 +3036,7 @@ textarea {
   gap: 0.5rem;
 }
 
-/* Admin section tabs (underline tab bar) */
+/* Section tabs (underline tab bar: Admin & Settings) */
 .admin-tabs {
   display: flex;
   gap: 0.25rem;
@@ -3042,20 +3045,27 @@ textarea {
   overflow-x: auto;
   overflow-y: hidden;
 }
-.admin-tabs a {
+.admin-tabs a,
+.admin-tabs button {
   padding: 0.6rem 0.95rem;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
   color: var(--muted);
+  font-family: inherit;
   font-size: 0.95rem;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
-  border-bottom: 2px solid transparent;
+  cursor: pointer;
   transition: color 0.15s ease, border-color 0.15s ease;
 }
-.admin-tabs a:hover {
+.admin-tabs a:hover,
+.admin-tabs button:hover {
   color: var(--text);
 }
-.admin-tabs a.active {
+.admin-tabs a.active,
+.admin-tabs button.active {
   color: var(--accent);
   border-bottom-color: var(--accent);
   font-weight: 650;

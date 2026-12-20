@@ -105,6 +105,15 @@ describe("admin checks", () => {
       qaModel: "gemini-4-hydrogen",
       wordbookModel: "gemini-4-hydrogen",
     });
+
+    // Updating only the Words tab model leaves the Read tab models intact.
+    await updateSettingsAction(form({ wordbookModel: "gemini-4-neon" }));
+    expect(await getSettings(db, "user-1")).toMatchObject({
+      defaultModel: "gemini-4-neon",
+      translationModel: "gemini-4-hydrogen",
+      qaModel: "gemini-4-hydrogen",
+      wordbookModel: "gemini-4-neon",
+    });
   });
 
   it("retries a failed summary with the user's latest default model", async () => {

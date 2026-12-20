@@ -100,7 +100,7 @@ export default async function PrivacyPage() {
 
       <h2>{t("choices.heading")}</h2>
       <ul>
-        <li>{t.rich("choices.export", { strong, link: (chunks) => <Link href="/settings#export-heading">{chunks}</Link> })}</li>
+        <li>{t.rich("choices.export", { strong, link: (chunks) => <Link href="/settings?tab=read#export-heading">{chunks}</Link> })}</li>
         <li>{t.rich("choices.delete", { strong, link: contact, days: BACKUP_RETENTION_DAYS })}</li>
       </ul>
 

@@ -1,11 +1,18 @@
 {
   "Settings": {
+    "tabs": {
+      "label": "設定分區",
+      "general": "一般",
+      "read": "閱讀",
+      "words": "生詞本"
+    },
     "languageHeading": "語言",
     "languageLabel": "介面語言",
     "languageAutomatic": "自動 (使用瀏覽器的語言)",
     "languageHelp": "無論你在這裡選擇哪種語言，摘要一律會以各篇文章本身的語言撰寫。",
     "summaries": {
       "heading": "AI 模型",
+      "wordbookHeading": "AI 模型",
       "defaultModel": "文章摘要",
       "translationModel": "摘要翻譯",
       "qaModel": "文章問答",
