@@ -332,6 +332,7 @@ export function WordbookView({
         }, 1000);
         setQuestionPreview(null);
         setInput("");
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         if (effectiveQuery.trim()) window.history.replaceState(null, "", "/words");
       }
     } catch (error) {
@@ -653,12 +654,16 @@ export function WordbookView({
             <input
               id="wb-lookup-inline"
               type="text"
+              enterKeyHint="search"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Look up a word, phrase, or ask…"
               autoComplete="off"
               required
               disabled={lookingUp}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") e.currentTarget.blur();
+              }}
             />
             <button
               type="submit"
