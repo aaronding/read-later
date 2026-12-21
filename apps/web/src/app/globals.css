@@ -484,6 +484,14 @@ label.checkbox input {
 }
 
 @media (max-width: 640px) {
+  input[type="text"],
+  input[type="search"],
+  input[type="url"],
+  input[type="email"],
+  textarea,
+  select {
+    font-size: 16px;
+  }
   .topbar {
     position: static;
   }
@@ -497,23 +505,68 @@ label.checkbox input {
   .tabs > a {
     padding: 8px 8px 10px;
     font-size: 0.9rem;
+    max-width: 120px;
+    overflow: hidden;
+    transition:
+      max-width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+      padding 240ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 180ms ease,
+      color 0.15s ease;
   }
   .tabs-action-slot {
     flex: 1 1 auto;
     min-width: 0;
     padding-left: 8px;
+    transition: padding-left 240ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .tabs-inline-form {
     gap: 4px;
+    max-width: none;
+    transition: gap 220ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .tabs-inline-form input {
     padding: 4px 8px;
-    font-size: 0.82rem;
+    font-size: 16px;
+    transition:
+      height 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      padding 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 150ms ease;
   }
   .tabs-inline-form .button {
     width: 30px;
     min-width: 30px;
     padding: 0;
+    transition:
+      width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      min-width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      height 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .tabs:has(.tabs-action-slot:focus-within) > a {
+    max-width: 0;
+    padding-left: 0;
+    padding-right: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .tabs:has(.tabs-action-slot:focus-within) > .tab-indicator {
+    opacity: 0 !important;
+  }
+  .tabs-action-slot:focus-within {
+    padding-left: 8px;
+  }
+  .tabs-action-slot:focus-within .tabs-inline-form {
+    gap: 6px;
+  }
+  .tabs-action-slot:focus-within .tabs-inline-form input {
+    height: 34px;
+    min-height: 34px;
+    padding: 4px 10px;
+  }
+  .tabs-action-slot:focus-within .tabs-inline-form .button {
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    min-height: 34px;
   }
   .tabs-btn-label {
     display: none;
@@ -622,7 +675,12 @@ label.checkbox input {
   .article-card-summarized {
     animation: none;
   }
-  .tab-indicator.ready {
+  .tab-indicator.ready,
+  .tabs > a,
+  .tabs-action-slot,
+  .tabs-inline-form,
+  .tabs-inline-form input,
+  .tabs-inline-form .button {
     transition: none;
   }
 }

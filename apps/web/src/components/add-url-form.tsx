@@ -23,7 +23,10 @@ export function AddUrlForm({ onSaved }: { onSaved?: () => void } = {}) {
 
   useEffect(() => {
     if (state.ok && state.message) {
-      if (inlineInput.current) inlineInput.current.value = "";
+      if (inlineInput.current) {
+        inlineInput.current.value = "";
+        inlineInput.current.blur();
+      }
       if (searchParams.get("q")) {
         window.history.replaceState(
           null,
@@ -49,11 +52,15 @@ export function AddUrlForm({ onSaved }: { onSaved?: () => void } = {}) {
             name="url"
             type="text"
             inputMode="url"
+            enterKeyHint="go"
             autoCapitalize="off"
             spellCheck={false}
             placeholder={t("pasteLinkToSave")}
             required
             autoComplete="off"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") e.currentTarget.blur();
+            }}
           />
           <button type="submit" className="button primary" disabled={pending} aria-label={label} title={label}>
             <span className="tabs-btn-label">{label}</span>
