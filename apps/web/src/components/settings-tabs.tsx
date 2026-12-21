@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useTabIndicator } from "./use-tab-indicator";
 
-export type SettingsTab = "general" | "read" | "words";
+export type SettingsTab = "general" | "read" | "words" | "admin";
 
 const READ_HASHES = new Set([
   "#ai-models-heading",
@@ -21,14 +22,18 @@ interface SettingsTabsProps {
     general: string;
     read: string;
     words: string;
+    admin?: string;
   };
   general: React.ReactNode;
   read: React.ReactNode;
   words: React.ReactNode;
+  admin?: React.ReactNode;
 }
 
-export function SettingsTabs({ initialTab, labels, general, read, words }: SettingsTabsProps) {
+export function SettingsTabs({ initialTab, labels, general, read, words, admin }: SettingsTabsProps) {
   const [active, setActive] = useState<SettingsTab>(initialTab);
+  const tablistRef = useRef<HTMLDivElement>(null);
+  const indicator = useTabIndicator(tablistRef, active);
 
   useEffect(() => {
     setActive(initialTab);
@@ -62,13 +67,26 @@ export function SettingsTabs({ initialTab, labels, general, read, words }: Setti
     { id: "general", label: labels.general },
     { id: "read", label: labels.read },
     { id: "words", label: labels.words },
+    ...(admin && labels.admin ? [{ id: "admin" as const, label: labels.admin }] : []),
   ];
 
-  const panel = active === "read" ? read : active === "words" ? words : general;
+  const panel =
+    active === "read"
+      ? read
+      : active === "words"
+        ? words
+        : active === "admin" && admin
+          ? admin
+          : general;
 
   return (
     <>
-      <div className="admin-tabs" role="tablist" aria-label={labels.nav}>
+      <div
+        ref={tablistRef}
+        className={`admin-tabs${indicator.visible ? " has-indicator" : ""}`}
+        role="tablist"
+        aria-label={labels.nav}
+      >
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -83,8 +101,19 @@ export function SettingsTabs({ initialTab, labels, general, read, words }: Setti
             {tab.label}
           </button>
         ))}
+        <span
+          className={`tab-indicator${indicator.ready ? " ready" : ""}`}
+          aria-hidden="true"
+          style={{
+            transform: `translateX(${indicator.left}px)`,
+            width: `${indicator.width}px`,
+            opacity: indicator.visible ? 1 : 0,
+          }}
+        />
       </div>
       <div
+        key={active}
+        className="animate-content"
         role="tabpanel"
         id={`settings-panel-${active}`}
         aria-labelledby={`settings-tab-${active}`}

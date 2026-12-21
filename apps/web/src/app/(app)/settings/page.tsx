@@ -9,6 +9,8 @@ import {
   updateLocaleAction,
   updateSettingsAction,
 } from "@/app/actions";
+import { AdminSettingsPanel } from "@/components/admin-settings-panel";
+import { type AdminSection } from "@/components/admin-subtabs";
 import { ConfirmButton } from "@/components/confirm-button";
 import { CopyButton } from "@/components/copy-button";
 import { LocalDate } from "@/components/local-date";
@@ -27,12 +29,20 @@ import { listFolders } from "@/lib/folders";
 import { emailInboxDomain, formatInboxAddress, getActiveInboxAddress } from "@/lib/inbox-address";
 import { getSettings, getSettingsView } from "@/lib/settings";
 import { listApiTokens } from "@/lib/tokens";
+import { isUsagePeriod, type UsagePeriod } from "@/lib/usage";
 import { getWordbookSettings } from "@/lib/wordbook";
 
-function parseSettingsTab(raw: string | string[] | undefined): SettingsTab {
+function parseSettingsTab(raw: string | string[] | undefined, allowAdmin: boolean): SettingsTab {
   const value = Array.isArray(raw) ? raw[0] : raw;
   if (value === "read" || value === "words") return value;
+  if (allowAdmin && value === "admin") return "admin";
   return "general";
+}
+
+function parseAdminSection(raw: string | string[] | undefined): AdminSection {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (value === "models" || value === "feedback") return value;
+  return "usage";
 }
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -43,16 +53,22 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string | string[] }>;
+  searchParams: Promise<{ tab?: string | string[]; section?: string | string[]; period?: string | string[] }>;
 }) {
   const resolvedSearchParams = await searchParams;
-  const initialTab = parseSettingsTab(resolvedSearchParams.tab);
-  const user = await requireUser(initialTab === "general" ? "/settings" : `/settings?tab=${initialTab}`);
+  const rawTab = Array.isArray(resolvedSearchParams.tab) ? resolvedSearchParams.tab[0] : resolvedSearchParams.tab;
+  const returnTo = rawTab ? `/settings?tab=${encodeURIComponent(rawTab)}` : "/settings";
+  const user = await requireUser(returnTo);
+  const admin = isAdmin(user);
+  const initialTab = parseSettingsTab(resolvedSearchParams.tab, admin);
+  const adminSection = parseAdminSection(resolvedSearchParams.section);
+  const rawPeriod = Array.isArray(resolvedSearchParams.period) ? resolvedSearchParams.period[0] : resolvedSearchParams.period;
+  const usagePeriod: UsagePeriod = isUsagePeriod(rawPeriod) ? rawPeriod : "month";
   const db = getDb();
   const inboxDomain = emailInboxDomain();
   const [settings, modelView, tokens, folders, allowance, inboxAddress, wordbookPrefs] = await Promise.all([
     getSettings(db, user.id),
-    getSettingsView(db, user.id, { isAdmin: isAdmin(user) }),
+    getSettingsView(db, user.id, { isAdmin: admin }),
     listApiTokens(db, user.id),
     listFolders(db, user.id),
     getAllowance(db, user.id),
@@ -380,10 +396,12 @@ export default async function SettingsPage({
           general: t("tabs.general"),
           read: t("tabs.read"),
           words: t("tabs.words"),
+          admin: admin ? tCommon("admin") : undefined,
         }}
         general={generalPanel}
         read={readPanel}
         words={wordsPanel}
+        admin={admin ? <AdminSettingsPanel initialSection={adminSection} period={usagePeriod} /> : undefined}
       />
     </div>
   );

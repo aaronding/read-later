@@ -13,6 +13,7 @@ import { ReaderActions } from "@/components/reader-actions";
 import { FloatingBack } from "@/components/reader-navigation";
 import { SiteIcon } from "@/components/site-icon";
 import { SummaryCard } from "@/components/summary-card";
+import { SummaryReveal } from "@/components/summary-reveal";
 import { SuggestedTags } from "@/components/suggested-tags";
 import { SummaryTranslations } from "@/components/summary-translations";
 import { modelLabel } from "@/config/models";
@@ -130,18 +131,20 @@ export default async function ReaderPage({ params, searchParams }: Props) {
         stale={stale}
       />
 
-      {ready ? (
-        <SummaryCard
-          summary={ready}
-          admin={admin}
-          translations={<SummaryTranslations summary={ready} translations={translations} runsLeft={runsLeft} paused={allowance.reached} />}
-        >
-          <SuggestedTags articleId={article.id} userId={user.id} suggestions={ready.suggestedTags ?? []} />
-        </SummaryCard>
-      ) : (
-        article.status === "ready" &&
-        found.summaries.length === 0 && <p className="muted small">{t("noSummary")}</p>
-      )}
+      <SummaryReveal ready={Boolean(ready)}>
+        {ready ? (
+          <SummaryCard
+            summary={ready}
+            admin={admin}
+            translations={<SummaryTranslations summary={ready} translations={translations} runsLeft={runsLeft} paused={allowance.reached} />}
+          >
+            <SuggestedTags articleId={article.id} userId={user.id} suggestions={ready.suggestedTags ?? []} />
+          </SummaryCard>
+        ) : (
+          article.status === "ready" &&
+          found.summaries.length === 0 && <p className="muted small">{t("noSummary")}</p>
+        )}
+      </SummaryReveal>
 
       {article.textContent?.trim() && (
         <ArticleQA

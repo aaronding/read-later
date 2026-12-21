@@ -10,7 +10,7 @@ import { getWordsCache, isWordsStale, saveWordsSnapshot, setWordsCache } from "@
 import type { SerializedWordEntry } from "@/lib/wordbook";
 import type { WordLookupResult } from "@/lib/wordbook-ai";
 import { DEFAULT_WORDBOOK_PREFS, speakWord, type WordbookPrefs } from "@/lib/wordbook-prefs";
-import { CheckIcon, PlusIcon, ReviewIcon, TrashIcon, VolumeIcon } from "./icons";
+import { CheckIcon, ReviewIcon, SearchIcon, SpinnerIcon, TrashIcon, VolumeIcon } from "./icons";
 import { RefreshButton } from "./refresh-button";
 import { SortMenu, type SortDirection } from "./sort-menu";
 
@@ -196,6 +196,8 @@ export function WordbookView({
   const [lookingUp, setLookingUp] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [questionPreview, setQuestionPreview] = useState<Extract<WordLookupResult, { kind: "question" }> | null>(null);
+  const [justAddedId, setJustAddedId] = useState<string | null>(null);
+  const addedTimerRef = useRef<number | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<WordsView>(resolvedView);
   const [tagFilter, setTagFilter] = useState<string | null>(resolvedTag);
@@ -243,21 +245,13 @@ export function WordbookView({
   const [reviewing, setReviewing] = useState(false);
   const [reviewIndex, setReviewIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
-  const [lookupOpen, setLookupOpen] = useState(false);
   const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
   const [tabsSlot, setTabsSlot] = useState<HTMLElement | null>(null);
-  const lookupInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setTopbarSlot(document.getElementById("topbar-action-slot"));
     setTabsSlot(document.getElementById("tabs-action-slot"));
   }, []);
-
-  useEffect(() => {
-    if (lookupOpen) {
-      lookupInputRef.current?.focus();
-    }
-  }, [lookupOpen]);
 
   const learningWords = useMemo(() => words.filter((w) => w.status === "learning"), [words]);
   const knownCount = words.length - learningWords.length;
@@ -330,6 +324,12 @@ export function WordbookView({
         const saved = data.savedEntry;
         updateWords((prev) => [saved, ...prev.filter((w) => w.id !== saved.id)]);
         setExpandedId(saved.id);
+        setJustAddedId(saved.id);
+        if (addedTimerRef.current !== null) window.clearTimeout(addedTimerRef.current);
+        addedTimerRef.current = window.setTimeout(() => {
+          setJustAddedId((cur) => (cur === saved.id ? null : cur));
+          addedTimerRef.current = null;
+        }, 1000);
         setQuestionPreview(null);
         setInput("");
         if (effectiveQuery.trim()) window.history.replaceState(null, "", "/words");
@@ -640,86 +640,41 @@ export function WordbookView({
         )}
       {tabsSlot &&
         createPortal(
-          <>
-            <form
-              className="tabs-inline-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleLookup();
-              }}
-            >
-              <label htmlFor="wb-lookup-inline" className="visually-hidden">
-                Look up a word, phrase, or ask a question
-              </label>
-              <input
-                id="wb-lookup-inline"
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Look up a word, phrase, or ask…"
-                autoComplete="off"
-                required
-                disabled={lookingUp}
-              />
-              <button type="submit" className="button primary" disabled={lookingUp}>
-                {lookingUp ? "…" : "Look up"}
-              </button>
-            </form>
-            <button
-              type="button"
-              className={`button small tinted tabs-action tabs-mobile-toggle${lookupOpen ? " active" : ""}`}
-              aria-expanded={lookupOpen}
-              aria-controls="wb-lookup-panel"
-              onClick={() => setLookupOpen((v) => !v)}
-            >
-              <PlusIcon size={14} />
-              <span>Look up</span>
-            </button>
-          </>,
-          tabsSlot,
-        )}
-      {/* Smart quick-add / ask bar (mobile expandable panel) */}
-      {lookupOpen && (
-        <form
-          id="wb-lookup-panel"
-          className="sticky-capture capture-panel wb-lookup-form"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setLookupOpen(false);
-          }}
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleLookup();
-          }}
-        >
-          <div className="add-url">
-            <label htmlFor="wb-lookup" className="visually-hidden">
+          <form
+            className="tabs-inline-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleLookup();
+            }}
+          >
+            <label htmlFor="wb-lookup-inline" className="visually-hidden">
               Look up a word, phrase, or ask a question
             </label>
             <input
-              ref={lookupInputRef}
-              id="wb-lookup"
+              id="wb-lookup-inline"
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Look up a word, phrase, or ask a question…"
+              placeholder="Look up a word, phrase, or ask…"
               autoComplete="off"
               required
               disabled={lookingUp}
             />
-            <button type="submit" className="button primary" disabled={lookingUp}>
-              {lookingUp ? "Looking up…" : "Look up"}
-            </button>
             <button
-              type="button"
-              className="button ghost small capture-cancel"
-              onClick={() => setLookupOpen(false)}
-              aria-label="Cancel"
+              type="submit"
+              className="button primary"
+              disabled={lookingUp}
+              aria-label={lookingUp ? "Looking up…" : "Look up"}
+              title="Look up"
             >
-              Cancel
+              <span className="tabs-btn-label">{lookingUp ? "…" : "Look up"}</span>
+              <span className="tabs-btn-icon" aria-hidden="true">
+                {lookingUp ? <SpinnerIcon size={15} /> : <SearchIcon size={16} />}
+              </span>
             </button>
-          </div>
-        </form>
-      )}
+          </form>,
+          tabsSlot,
+        )}
       {lookupError && (
         <p className="form-message capture-feedback status error" role="alert">
           {lookupError}
@@ -728,7 +683,7 @@ export function WordbookView({
 
       {/* Inline AI answer card (when user asks a question instead of a word) */}
       {questionPreview && (
-        <div className="card wb-preview">
+        <div className="card wb-preview animate-content">
           <div className="wb-preview-header">
             <span className="badge accent">AI Answer</span>
             <button type="button" className="button small ghost" onClick={() => setQuestionPreview(null)}>
@@ -848,17 +803,29 @@ export function WordbookView({
           Your Wordbook is empty. Type any English word, phrase, or question above — or highlight text while reading an article.
         </p>
       ) : filteredWords.length === 0 ? (
-        <p className="empty">No words match your filter.</p>
+        <p
+          key={`${statusFilter}|${tagFilter ?? ""}|${effectiveQuery.trim()}`}
+          className="empty animate-content"
+        >
+          No words match your filter.
+        </p>
       ) : (
-        <ul className="article-list">
+        <ul
+          key={`${statusFilter}|${tagFilter ?? ""}|${effectiveQuery.trim()}|${sortBy}|${sortDir}`}
+          className="article-list animate-content"
+        >
           {filteredWords.map((word) => {
             const expanded = expandedId === word.id;
             const replies = followUpReplies[word.id] ?? [];
             return (
               <li
                 key={word.id}
-                className={`card wb-card${word.status === "learning" ? " learning" : ""}${expanded ? " expanded" : ""}`}
+                className={`wb-card-slot${justAddedId === word.id ? " wb-card-added" : ""}`}
               >
+                <div className="wb-card-slot-inner">
+                  <div
+                    className={`card wb-card${word.status === "learning" ? " learning" : ""}${expanded ? " expanded" : ""}`}
+                  >
                 <div
                   className="wb-card-summary"
                   role="button"
@@ -1155,6 +1122,8 @@ export function WordbookView({
                     </div>
                   </div>
                 )}
+                  </div>
+                </div>
               </li>
             );
           })}

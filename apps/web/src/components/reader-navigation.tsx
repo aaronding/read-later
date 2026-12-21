@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { BackIcon } from "./icons";
 
 // Going back from the reader to the list it was opened from. When that list
@@ -126,14 +126,10 @@ export function LeavingForm({
 
 /**
  * The round Back button. On wide screens it sits in the margin beside the
- * article and stays in view, which CSS does alone. On narrower ones it floats
- * in the bottom corner, where it would cover the text, so it stays out of the
- * way: hidden while the header's tabs are on screen and while scrolling down,
- * and shown when scrolling up or at the end of the article.
+ * article; on narrower ones it stays fixed in the bottom-left corner so it is
+ * always reachable regardless of scroll direction.
  */
 export function FloatingBack({ href, label }: { href: string; label: string }) {
-  const [hidden, setHidden] = useState(true);
-
   useEffect(() => {
     if (opening !== null && opening === currentHref()) {
       opened = { href: opening, length: window.history.length };
@@ -141,35 +137,9 @@ export function FloatingBack({ href, label }: { href: string; label: string }) {
     opening = null;
   }, []);
 
-  useEffect(() => {
-    // Scrolling must travel this far in one direction to show or hide the button, so it doesn't flicker.
-    const STEP = 24;
-    let anchor = window.scrollY;
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const y = window.scrollY;
-      const header = document.querySelector(".topbar");
-      const atEnd = y + window.innerHeight >= document.documentElement.scrollHeight - 80;
-      if (header && header.getBoundingClientRect().bottom > 0) setHidden(true);
-      else if (atEnd || y < anchor - STEP) setHidden(false);
-      else if (y > anchor + STEP) setHidden(true);
-      if (Math.abs(y - anchor) > STEP) anchor = y;
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      cancelAnimationFrame(frame);
-    };
-  }, []);
-
   return (
     <div className="floating-back-rail">
-      <BackLink href={href} className="floating-back" aria-label={label} title={label} data-hidden={hidden || undefined}>
+      <BackLink href={href} className="floating-back" aria-label={label} title={label}>
         <BackIcon />
       </BackLink>
     </div>

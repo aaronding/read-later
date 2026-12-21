@@ -3,8 +3,10 @@
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useRef } from "react";
 import { originList } from "@/lib/reader-origin";
 import { BackLink } from "./reader-navigation";
+import { useTabIndicator } from "./use-tab-indicator";
 
 const ARTICLE_PREFIXES = ["/read", "/inbox", "/favorites", "/archive", "/triage", "/articles/"];
 
@@ -48,26 +50,12 @@ function WordsIcon() {
   );
 }
 
-function AdminIcon() {
-  return (
-    <TabIcon>
-      <path d="M4 19h16" />
-      <path d="M7 15v-4" />
-      <path d="M12 15V7" />
-      <path d="M17 15v-6" />
-    </TabIcon>
-  );
-}
-
 const TABS = [
   { href: "/read", label: "articles", icon: ArticlesIcon },
   { href: "/words", label: "words", icon: WordsIcon },
 ] as const;
 
-/** Only admins (ADMIN_EMAILS) see the Admin tab (AI usage report and feedback). */
-const ADMIN_TABS = [{ href: "/admin/usage", label: "admin", icon: AdminIcon }] as const;
-
-export function NavTabs({ admin = false }: { admin?: boolean }) {
+export function NavTabs() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const t = useTranslations("Library");
@@ -76,10 +64,17 @@ export function NavTabs({ admin = false }: { admin?: boolean }) {
   const origin = pathname.startsWith("/articles/") ? originList(searchParams.get("from")) : null;
   const inArticles = ARTICLE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
   const inWorkspace = pathname === "/read" || pathname === "/words";
+  const navRef = useRef<HTMLElement>(null);
+  const activeKey = origin ? "articles" : inArticles ? "articles" : pathname.startsWith("/words") ? "words" : "";
+  const indicator = useTabIndicator(navRef, activeKey);
 
   return (
-    <nav className="tabs" aria-label={t("sectionsLabel")}>
-      {[...TABS, ...(admin ? ADMIN_TABS : [])].map((tab) => {
+    <nav
+      ref={navRef}
+      className={`tabs${indicator.visible ? " has-indicator" : ""}`}
+      aria-label={t("sectionsLabel")}
+    >
+      {TABS.map((tab) => {
         const Icon = tab.icon;
         if (tab.label === "articles" && origin) {
           return (
@@ -89,12 +84,7 @@ export function NavTabs({ admin = false }: { admin?: boolean }) {
             </BackLink>
           );
         }
-        const active =
-          tab.label === "articles"
-            ? inArticles
-            : tab.label === "admin"
-              ? pathname.startsWith("/admin")
-              : pathname.startsWith(tab.href);
+        const active = tab.label === "articles" ? inArticles : pathname.startsWith(tab.href);
         const isWorkspaceTab = tab.href === "/read" || tab.href === "/words";
         return (
           <Link
@@ -125,6 +115,15 @@ export function NavTabs({ admin = false }: { admin?: boolean }) {
         );
       })}
       <div className="tabs-action-slot" id="tabs-action-slot" />
+      <span
+        className={`tab-indicator${indicator.ready ? " ready" : ""}`}
+        aria-hidden="true"
+        style={{
+          transform: `translateX(${indicator.left}px)`,
+          width: `${indicator.width}px`,
+          opacity: indicator.visible ? 1 : 0,
+        }}
+      />
     </nav>
   );
 }

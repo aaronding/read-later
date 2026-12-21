@@ -3,7 +3,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { APP_NAME } from "@/config/app";
 import { getDb } from "@/db";
 import { DEFAULT_LOCALE, isLocale } from "@/i18n/locales";
-import { isAdmin, type SessionUser } from "@/lib/auth";
+import { type SessionUser } from "@/lib/auth";
 import { getSavedAppearance } from "@/lib/saved-appearance";
 import { getWordbookSettings } from "@/lib/wordbook";
 import { AppearanceMenu } from "./appearance-menu";
@@ -54,7 +54,7 @@ export async function AppShell({ user, children }: { user: SessionUser; children
           <AppearanceMenu saved={appearance} />
           <SettingsButton />
         </div>
-        <NavTabs admin={isAdmin(user)} />
+        <NavTabs />
       </header>
       <main>
         <TabWorkspace>{children}</TabWorkspace>

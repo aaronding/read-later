@@ -22,8 +22,20 @@ export function TabWorkspace({ children }: { children: React.ReactNode }) {
   }, [pathname, initialPathname]);
 
   if (switched) {
-    if (pathname === "/read") return <ReadClientView />;
-    if (pathname === "/words") return <WordbookView />;
+    if (pathname === "/read") {
+      return (
+        <div key="read" className="animate-content">
+          <ReadClientView />
+        </div>
+      );
+    }
+    if (pathname === "/words") {
+      return (
+        <div key="words" className="animate-content">
+          <WordbookView />
+        </div>
+      );
+    }
   }
   return <>{children}</>;
 }
