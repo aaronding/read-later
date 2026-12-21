@@ -69,6 +69,9 @@ export function ReadClientView({
     return cached ? cached.data : null;
   });
   const [refreshing, setRefreshing] = useState(false);
+  const [justAddedIds, setJustAddedIds] = useState<Set<string>>(() => new Set());
+  const [justSummarizedIds, setJustSummarizedIds] = useState<Set<string>>(() => new Set());
+  const prevItemsRef = useRef<{ key: string; map: Map<string, boolean> } | null>(null);
   const requestSeq = useRef(0);
 
   // Seed client cache from SSR props on mount.
@@ -135,6 +138,35 @@ export function ReadClientView({
   const hasMore = data?.hasMore ?? false;
   const folders = data?.folders ?? [];
   const tags = data?.tags ?? [];
+
+  useEffect(() => {
+    if (!data) return;
+    const nextMap = new Map(data.items.map((item) => [item.id, Boolean(item.tldr)]));
+    const prev = prevItemsRef.current;
+    prevItemsRef.current = { key: cacheKey, map: nextMap };
+    if (!prev || prev.key !== cacheKey) {
+      setJustAddedIds(new Set());
+      setJustSummarizedIds(new Set());
+      return;
+    }
+    const added: string[] = [];
+    const summarized: string[] = [];
+    for (const [id, hasTldr] of nextMap) {
+      if (!prev.map.has(id)) {
+        added.push(id);
+      } else if (!prev.map.get(id) && hasTldr) {
+        summarized.push(id);
+      }
+    }
+    if (added.length === 0 && summarized.length === 0) return;
+    if (added.length > 0) setJustAddedIds(new Set(added));
+    if (summarized.length > 0) setJustSummarizedIds(new Set(summarized));
+    const timer = window.setTimeout(() => {
+      if (added.length > 0) setJustAddedIds(new Set());
+      if (summarized.length > 0) setJustSummarizedIds(new Set());
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [data, cacheKey]);
   const folder = folders.find((entry) => entry.id === folderId);
   const filtered = Boolean(query || folder || tag);
   const help = (href: string) => (chunks: React.ReactNode) => <Link href={href}>{chunks}</Link>;
@@ -262,11 +294,20 @@ export function ReadClientView({
       {data === null ? (
         <p className="empty muted">Loading…</p>
       ) : items.length === 0 ? (
-        <p className="empty">{filtered ? t("empty.noMatch") : empty[view]}</p>
+        <p key={cacheKey} className="empty animate-content">
+          {filtered ? t("empty.noMatch") : empty[view]}
+        </p>
       ) : (
-        <ul className="article-list">
+        <ul key={cacheKey} className="article-list animate-content">
           {items.map((item) => (
-            <ArticleCard key={item.id} item={item} from={cacheKey} onMutate={handleMutate} />
+            <ArticleCard
+              key={item.id}
+              item={item}
+              from={cacheKey}
+              onMutate={handleMutate}
+              justAdded={justAddedIds.has(item.id)}
+              justSummarized={justSummarizedIds.has(item.id)}
+            />
           ))}
         </ul>
       )}

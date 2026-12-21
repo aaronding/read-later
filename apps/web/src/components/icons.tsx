@@ -194,6 +194,15 @@ export function PlusIcon({ size = 15 }: { size?: number }) {
   );
 }
 
+export function SearchIcon({ size = 16 }: { size?: number }) {
+  return (
+    <Icon size={size}>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.8-3.8" />
+    </Icon>
+  );
+}
+
 /** List-checks icon for Triage (Read). */
 export function TriageIcon({ size = 18 }: { size?: number }) {
   return (
