@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { LibrarySortDir, LibrarySortField, LibraryView } from "@/lib/library";
 import { parseReadView, readHref } from "@/lib/reader-origin";
 import {
+  beginReadFetch,
   clearPendingReadRemovals,
   getReadCache,
   isReadStale,
@@ -167,14 +168,15 @@ export function ReadClientView({
 
   const fetchLatest = useCallback(async (key: string) => {
     const seq = ++requestSeq.current;
+    const version = beginReadFetch(key);
     setRefreshing(true);
     try {
       const apiUrl = key.replace(/^\/read/, "/api/read");
       const res = await fetch(apiUrl, { cache: "no-store" });
       if (!res.ok) return;
       const next = (await res.json()) as ReadPageData;
-      setReadCache(key, next);
-      if (mountedRef.current && seq === requestSeq.current && cacheKeyRef.current === key) {
+      const accepted = setReadCache(key, next, Date.now(), version);
+      if (accepted && mountedRef.current && seq === requestSeq.current && cacheKeyRef.current === key) {
         if (activeRemovalsRef.current.size > 0) {
           pendingDataRef.current = { key, data: next };
         } else {

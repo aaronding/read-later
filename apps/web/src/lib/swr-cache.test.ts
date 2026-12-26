@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  beginReadFetch,
   clearPendingReadRemovals,
   getReadCache,
   invalidateReadCache,
@@ -62,6 +63,28 @@ describe("swr-cache read helpers", () => {
 
     expect(isReadStale("/read")).toBe(true);
     expect(getReadCache("/read")?.data.items.map((item) => item.id)).toEqual(["a", "b"]);
+  });
+
+  it("rejects out-of-order cache writes for the same key and writes superseded by invalidation", () => {
+    const key = "/read?view=favorites";
+    const v1 = beginReadFetch(key);
+    const v2 = beginReadFetch(key);
+
+    expect(setReadCache(key, samplePage(["newer"]), Date.now(), v2)).toBe(true);
+    expect(setReadCache(key, samplePage(["older"]), Date.now(), v1)).toBe(false);
+    expect(getReadCache(key)?.data.items.map((item) => item.id)).toEqual(["newer"]);
+
+    // Invalidation also advances the minimum accepted version for in-flight fetches.
+    const v3 = beginReadFetch(key);
+    markReadCacheStale();
+    expect(setReadCache(key, samplePage(["pre-invalidation"]), Date.now(), v3)).toBe(false);
+    expect(isReadStale(key)).toBe(true);
+    expect(getReadCache(key)?.data.items.map((item) => item.id)).toEqual(["newer"]);
+
+    const v4 = beginReadFetch(key);
+    expect(setReadCache(key, samplePage(["post-invalidation"]), Date.now(), v4)).toBe(true);
+    expect(isReadStale(key)).toBe(false);
+    expect(getReadCache(key)?.data.items.map((item) => item.id)).toEqual(["post-invalidation"]);
   });
 
   it("queues archive and delete removals, marks cache stale, and filters by view", () => {
