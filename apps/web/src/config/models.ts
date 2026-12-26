@@ -221,6 +221,86 @@ export function lookupKnownModelPrice(modelId: string, now: Date = new Date()): 
 }
 
 /**
+ * Published release dates (YYYY-MM-DD, UTC) for Google Gemini and Anthropic
+ * Claude models. Used as fallback when a vendor API or live metadata feed does
+ * not provide a release date.
+ */
+export const KNOWN_VENDOR_RELEASE_DATES: Record<string, string> = {
+  // Google Gemini
+  "gemini-helium": "2026-12-18",
+  "gemini-4-neon": "2026-11-18",
+  "gemini-4-hydrogen": "2026-11-12",
+  "gemini-4-carbon": "2026-11-10",
+  "gemini-4-argon": "2026-10-13",
+  "gemini-3.8-live": "2026-09-24",
+  "gemini-3.8-flash": "2026-09-02",
+  "gemini-3.7-flash": "2026-08-13",
+  "gemini-3.6-flash": "2026-07-21",
+  "gemini-3.5-flash-lite": "2026-07-21",
+  "gemini-3.5-flash": "2026-05-19",
+  "gemini-3.1-flash-lite": "2026-05-07",
+  "gemini-3.1-flash-lite-preview": "2026-03-03",
+  "gemini-3.1-pro-preview": "2026-02-19",
+  "gemini-3-flash-preview": "2025-12-17",
+  "gemini-2.5-flash-lite": "2025-07-22",
+  "gemini-2.5-pro": "2025-06-17",
+  "gemini-2.5-flash": "2025-06-17",
+  // Anthropic Claude
+  "claude-opus-5-6": "2026-12-21",
+  "claude-sonnet-5-6": "2026-12-21",
+  "claude-fable-5-2": "2026-11-09",
+  "claude-mythos-5-2": "2026-11-09",
+  "claude-haiku-5-5": "2026-10-07",
+  "claude-sonnet-5-5": "2026-09-28",
+  "claude-opus-5-5": "2026-09-22",
+  "claude-opus-4-5": "2025-11-01",
+  "claude-haiku-4-5": "2025-10-01",
+  "claude-sonnet-4-5": "2025-09-29",
+  "claude-opus-4-1": "2025-08-05",
+  "claude-opus-4": "2025-05-14",
+  "claude-sonnet-4": "2025-05-14",
+};
+
+/** Parses an ISO date (`YYYY-MM-DD`) or RFC 3339 timestamp into a UTC Date. */
+export function parseReleaseDate(value: unknown): Date | null {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (dateOnly) {
+    const year = Number(dateOnly[1]);
+    const month = Number(dateOnly[2]);
+    const day = Number(dateOnly[3]);
+    const parsed = new Date(Date.UTC(year, month - 1, day));
+    if (parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day) {
+      return parsed;
+    }
+    return null;
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/** Looks up a known release date or extracts a date stamp from the model ID. */
+export function lookupKnownReleaseDate(modelId: string): Date | null {
+  for (const candidate of modelIdCandidates(modelId)) {
+    const known = KNOWN_VENDOR_RELEASE_DATES[candidate];
+    if (known) return parseReleaseDate(known);
+  }
+  const clean = modelId.trim().replace(/^models\//, "").toLowerCase();
+  const yyyymmdd = /-(\d{4})(\d{2})(\d{2})$/.exec(clean);
+  if (yyyymmdd) {
+    return parseReleaseDate(`${yyyymmdd[1]}-${yyyymmdd[2]}-${yyyymmdd[3]}`);
+  }
+  const mmYyyy = /-(\d{2})-(\d{4})$/.exec(clean);
+  if (mmYyyy) {
+    return parseReleaseDate(`${mmYyyy[2]}-${mmYyyy[1]}-01`);
+  }
+  return null;
+}
+
+/**
  * The highest known price, for answers whose own price isn't known, so a
  * limit never counts them as free.
  */

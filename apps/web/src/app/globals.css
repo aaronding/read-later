@@ -3053,6 +3053,37 @@ textarea {
 .admin-models-stats strong {
   font-size: 1.25rem;
 }
+.admin-models-controls {
+  display: grid;
+  gap: 0.55rem;
+}
+.admin-models-controls-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem 0.9rem;
+}
+.admin-models-controls-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-left: auto;
+}
+.admin-models-sort {
+  font-size: 0.85rem;
+  padding: 0.3rem 0.55rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.admin-models-date {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .admin-models-filters {
   display: flex;
   flex-wrap: wrap;

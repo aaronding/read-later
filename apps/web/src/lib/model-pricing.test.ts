@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchLiveVendorPrices, resolveVendorPrice } from "./model-pricing";
+import { fetchLiveVendorMetadata, fetchLiveVendorPrices, resolveVendorPrice, resolveVendorReleaseDate } from "./model-pricing";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -32,5 +32,41 @@ describe("model pricing resolution", () => {
     const live = await fetchLiveVendorPrices(["google", "anthropic"]);
     expect(live.size).toBe(0);
     expect(resolveVendorPrice("gemini-helium", live)).toEqual({ input: 1.5, output: 7.5 });
+  });
+
+  it("extracts release dates from models.dev and resolves priority cleanly", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          google: {
+            models: {
+              "gemini-live-priced": {
+                id: "gemini-live-priced",
+                release_date: "2026-12-20",
+                cost: { input: 0.4, output: 1.6 },
+              },
+            },
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    const meta = await fetchLiveVendorMetadata(["google"]);
+    expect(meta.releaseDates.get("gemini-live-priced")?.toISOString().slice(0, 10)).toBe("2026-12-20");
+
+    // Direct vendor created_at takes priority over live feed and curated map.
+    expect(
+      resolveVendorReleaseDate("claude-opus-5-6", {
+        vendorCreatedAt: new Date("2026-12-22T00:00:00Z"),
+        liveReleaseDates: new Map([["claude-opus-5-6", new Date("2026-12-21T00:00:00Z")]]),
+      })
+        ?.toISOString()
+        .slice(0, 10),
+    ).toBe("2026-12-22");
+
+    // Curated fallback works for Google models and date-stamped snapshot IDs.
+    expect(resolveVendorReleaseDate("gemini-helium")?.toISOString().slice(0, 10)).toBe("2026-12-18");
+    expect(resolveVendorReleaseDate("claude-custom-20260415")?.toISOString().slice(0, 10)).toBe("2026-04-15");
   });
 });

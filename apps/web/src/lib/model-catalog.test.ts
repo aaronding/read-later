@@ -221,12 +221,16 @@ describe("model catalog", () => {
           JSON.stringify({
             google: {
               models: {
-                "gemini-live-priced": { id: "gemini-live-priced", cost: { input: 0.4, output: 1.6 } },
+                "gemini-live-priced": {
+                  id: "gemini-live-priced",
+                  release_date: "2026-12-20",
+                  cost: { input: 0.4, output: 1.6 },
+                },
               },
             },
             anthropic: {
               models: {
-                "claude-opus-5-6": { id: "claude-opus-5-6", cost: { input: 4, output: 20 } },
+                "claude-opus-5-6": { id: "claude-opus-5-6", release_date: "2026-12-21", cost: { input: 4, output: 20 } },
               },
             },
           }),
@@ -238,9 +242,9 @@ describe("model catalog", () => {
           return new Response(
             JSON.stringify({
               data: [
-                { id: "claude-sonnet-5-5", display_name: "Claude Sonnet 5.5" },
-                { id: "claude-haiku-5-5", display_name: "Claude Haiku 5.5" },
-                { id: "claude-opus-5-6", display_name: "Claude Opus 5.6" },
+                { id: "claude-sonnet-5-5", display_name: "Claude Sonnet 5.5", created_at: "2026-09-28T00:00:00Z" },
+                { id: "claude-haiku-5-5", display_name: "Claude Haiku 5.5", created_at: "2026-10-07T00:00:00Z" },
+                { id: "claude-opus-5-6", display_name: "Claude Opus 5.6", created_at: "2026-12-21T16:00:00Z" },
               ],
               has_more: false,
             }),
@@ -249,7 +253,7 @@ describe("model catalog", () => {
         }
         return new Response(
           JSON.stringify({
-            data: [{ id: "claude-opus-5-5", display_name: "Claude Opus 5.5" }],
+            data: [{ id: "claude-opus-5-5", display_name: "Claude Opus 5.5", created_at: "2026-09-22T00:00:00Z" }],
             has_more: true,
             last_id: "claude-opus-5-5",
           }),
@@ -311,9 +315,19 @@ describe("model catalog", () => {
       const opus55 = await getCatalogModelRuntime(db, "claude-opus-5-5");
       expect(opus55?.price).toEqual({ input: 4.5, output: 22.5 });
 
+      // Release dates are captured from Anthropic created_at, models.dev, and curated Google dates.
+      const catalog = await listCatalogModels(db);
+      const byId = new Map(catalog.map((m) => [m.id, m]));
+      expect(byId.get("claude-opus-5-6")?.releasedAt?.toISOString().slice(0, 10)).toBe("2026-12-21");
+      expect(byId.get("gemini-live-priced")?.releasedAt?.toISOString().slice(0, 10)).toBe("2026-12-20");
+      expect(byId.get("gemini-helium")?.releasedAt?.toISOString().slice(0, 10)).toBe("2026-12-18");
+      expect(byId.get("gemini-4-neon")?.releasedAt?.toISOString().slice(0, 10)).toBe("2026-11-18");
+
+      // Default catalog order puts newest release dates first.
+      expect(catalog.slice(0, 3).map((m) => m.id)).toEqual(["claude-opus-5-6", "gemini-live-priced", "gemini-helium"]);
+
       // TTS models should not be flagged as YouTube video-capable.
-      const [tts] = await db.select().from(aiModels).where(eq(aiModels.id, "gemini-3.8-flash-tts"));
-      expect(tts?.supportsVideo).toBe(false);
+      expect(byId.get("gemini-3.8-flash-tts")?.supportsVideo).toBe(false);
     } finally {
       fetchMock.mockRestore();
       if (savedAnthropic === undefined) delete process.env.ANTHROPIC_API_KEY;
