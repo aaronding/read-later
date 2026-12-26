@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { markReadCacheStale, queuePendingReadRemoval, type ReadRemovalKind } from "@/lib/swr-cache";
 import { BackIcon } from "./icons";
 
 // Going back from the reader to the list it was opened from. When that list
@@ -36,6 +37,7 @@ function canGoBack(): boolean {
 
 function goBack(router: ReturnType<typeof useRouter>) {
   listIsStale = true;
+  markReadCacheStale();
   router.back();
 }
 
@@ -83,6 +85,7 @@ export function BackLink({ href, onClick, ...rest }: Omit<React.ComponentProps<t
           return;
         }
         backClickedAt = Date.now();
+        markReadCacheStale();
         if (event.defaultPrevented || !isPlainClick(event) || !canGoBack()) return;
         event.preventDefault();
         goBack(router);
@@ -100,11 +103,15 @@ export function BackLink({ href, onClick, ...rest }: Omit<React.ComponentProps<t
 export function LeavingForm({
   action,
   back,
+  articleId,
+  removalKind,
   className = "inline-form",
   children,
 }: {
   action: (formData: FormData) => Promise<void>;
   back: string;
+  articleId?: string;
+  removalKind?: ReadRemovalKind;
   className?: string;
   children: React.ReactNode;
 }) {
@@ -114,6 +121,11 @@ export function LeavingForm({
       className={className}
       action={async (formData) => {
         await action(formData);
+        if (articleId && removalKind) {
+          queuePendingReadRemoval(articleId, removalKind);
+        } else {
+          markReadCacheStale();
+        }
         if (canGoBack()) goBack(router);
         else router.replace(back);
       }}
@@ -135,6 +147,11 @@ export function FloatingBack({ href, label }: { href: string; label: string }) {
       opened = { href: opening, length: window.history.length };
     }
     opening = null;
+    // Any navigation away from the reader (including the browser's Back button)
+    // should revalidate the cached Read list so read/favorite/folder edits appear.
+    return () => {
+      markReadCacheStale();
+    };
   }, []);
 
   return (

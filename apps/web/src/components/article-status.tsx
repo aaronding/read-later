@@ -4,10 +4,20 @@ import type { Article, Summary } from "@/db/schema";
 import { storedMessageText, type StoredMessage } from "@/i18n/stored-message";
 import { SubmitButton } from "./submit-button";
 
-function RetryButton({ id }: { id: string }) {
+function RetryButton({ id, onRetry }: { id: string; onRetry?: () => void }) {
   const t = useTranslations("Common");
   return (
-    <form action={retryAction} className="inline-form">
+    <form
+      action={
+        onRetry
+          ? async (formData) => {
+              await retryAction(formData);
+              onRetry();
+            }
+          : retryAction
+      }
+      className="inline-form"
+    >
       <input type="hidden" name="id" value={id} />
       <SubmitButton className="button small" pendingText={t("retrying")}>
         {t("retry")}
@@ -30,6 +40,7 @@ export function ArticleStatus({
   summaryErrorMessage = null,
   hasSummary,
   stale = false,
+  onRetry,
 }: {
   id: string;
   status: Article["status"];
@@ -44,6 +55,7 @@ export function ArticleStatus({
   hasSummary: boolean;
   /** The summary has said "Summarizing…" for a long time: offer Retry. */
   stale?: boolean;
+  onRetry?: () => void;
 }) {
   const t = useTranslations("Status");
   const tCommon = useTranslations("Common");
@@ -53,7 +65,7 @@ export function ArticleStatus({
   if (status === "failed") {
     return (
       <div className="status error">
-        {error ? t("saveFailedWithError", { error }) : t("saveFailed")} <RetryButton id={id} />
+        {error ? t("saveFailedWithError", { error }) : t("saveFailed")} <RetryButton id={id} onRetry={onRetry} />
       </div>
     );
   }
@@ -62,7 +74,7 @@ export function ArticleStatus({
       <div className="status">
         <span className="spinner" aria-hidden="true" />
         {error ? t("retryingSoon", { error }) : tCommon("saving")}
-        {error && <RetryButton id={id} />}
+        {error && <RetryButton id={id} onRetry={onRetry} />}
       </div>
     );
   }
@@ -71,7 +83,7 @@ export function ArticleStatus({
     return (
       <div className="status">
         <span className="spinner" aria-hidden="true" /> {t("summarizing")}
-        {stale && <RetryButton id={id} />}
+        {stale && <RetryButton id={id} onRetry={onRetry} />}
       </div>
     );
   }
@@ -79,7 +91,7 @@ export function ArticleStatus({
   if (summaryStatus === "failed" && summaryErrorMessage?.key === "summary.monthlyLimit" && summaryError) {
     return (
       <div className="status">
-        {summaryError} <RetryButton id={id} />
+        {summaryError} <RetryButton id={id} onRetry={onRetry} />
       </div>
     );
   }
@@ -87,7 +99,7 @@ export function ArticleStatus({
     return (
       <div className="status error">
         {summaryError ? t("summaryFailedWithError", { error: summaryError }) : t("summaryFailed")}{" "}
-        <RetryButton id={id} />
+        <RetryButton id={id} onRetry={onRetry} />
       </div>
     );
   }

@@ -7,9 +7,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { LibrarySortDir, LibrarySortField, LibraryView } from "@/lib/library";
 import { parseReadView, readHref } from "@/lib/reader-origin";
 import {
+  clearPendingReadRemovals,
   getReadCache,
-  invalidateReadCache,
   isReadStale,
+  markReadCacheStale,
+  peekPendingReadRemovals,
+  pruneArticlesFromReadCache,
   setReadCache,
   type ReadPageData,
 } from "@/lib/swr-cache";
@@ -19,6 +22,13 @@ import { isBusy } from "./article-status";
 import { ListHistory } from "./reader-navigation";
 import { RefreshButton } from "./refresh-button";
 import { SortMenu } from "./sort-menu";
+
+const COLLAPSE_DURATION_MS = 300;
+const RETURN_COLLAPSE_DELAY_MS = 80;
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+}
 
 const SORT_OPTIONS = [
   { value: "date", label: "Date" },
@@ -71,8 +81,14 @@ export function ReadClientView({
   const [refreshing, setRefreshing] = useState(false);
   const [justAddedIds, setJustAddedIds] = useState<Set<string>>(() => new Set());
   const [justSummarizedIds, setJustSummarizedIds] = useState<Set<string>>(() => new Set());
+  const [removingIds, setRemovingIds] = useState<Set<string>>(() => new Set());
   const prevItemsRef = useRef<{ key: string; map: Map<string, boolean> } | null>(null);
   const requestSeq = useRef(0);
+  const cacheKeyRef = useRef(cacheKey);
+  cacheKeyRef.current = cacheKey;
+  const activeRemovalsRef = useRef<Set<string>>(new Set());
+  const pendingDataRef = useRef<{ key: string; data: ReadPageData } | null>(null);
+  const removalTimersRef = useRef<number[]>([]);
 
   // Seed client cache from SSR props on mount.
   useEffect(() => {
@@ -80,6 +96,64 @@ export function ReadClientView({
       setReadCache(initialKey, initialData);
     }
   }, [initialKey, initialData]);
+
+  const scheduleCollapse = useCallback((ids: string[], key: string, delayMs: number) => {
+    const fresh = ids.filter((id) => !activeRemovalsRef.current.has(id));
+    if (fresh.length === 0) return;
+    const idSet = new Set(fresh);
+
+    if (prefersReducedMotion()) {
+      clearPendingReadRemovals(fresh);
+      pruneArticlesFromReadCache(key, idSet);
+      setData((prev) =>
+        prev ? { ...prev, items: prev.items.filter((item) => !idSet.has(item.id)) } : prev,
+      );
+      return;
+    }
+
+    for (const id of fresh) {
+      activeRemovalsRef.current.add(id);
+    }
+
+    const startCollapse = () => {
+      if (cacheKeyRef.current !== key) return;
+      setRemovingIds((prev) => {
+        const next = new Set(prev);
+        for (const id of fresh) next.add(id);
+        return next;
+      });
+      const finishTimer = window.setTimeout(() => {
+        clearPendingReadRemovals(fresh);
+        pruneArticlesFromReadCache(key, idSet);
+        for (const id of fresh) {
+          activeRemovalsRef.current.delete(id);
+        }
+        if (cacheKeyRef.current !== key) return;
+        setRemovingIds((prev) => {
+          const next = new Set(prev);
+          for (const id of fresh) next.delete(id);
+          return next;
+        });
+        if (activeRemovalsRef.current.size === 0 && pendingDataRef.current?.key === key) {
+          const latest = pendingDataRef.current.data;
+          pendingDataRef.current = null;
+          setData(latest);
+        } else {
+          setData((prev) =>
+            prev ? { ...prev, items: prev.items.filter((item) => !idSet.has(item.id)) } : prev,
+          );
+        }
+      }, COLLAPSE_DURATION_MS);
+      removalTimersRef.current.push(finishTimer);
+    };
+
+    if (delayMs > 0) {
+      const delayTimer = window.setTimeout(startCollapse, delayMs);
+      removalTimersRef.current.push(delayTimer);
+    } else {
+      startCollapse();
+    }
+  }, []);
 
   const fetchLatest = useCallback(async (key: string) => {
     const seq = ++requestSeq.current;
@@ -91,7 +165,12 @@ export function ReadClientView({
       const next = (await res.json()) as ReadPageData;
       setReadCache(key, next);
       if (seq === requestSeq.current) {
-        setData(next);
+        if (activeRemovalsRef.current.size > 0 && cacheKeyRef.current === key) {
+          pendingDataRef.current = { key, data: next };
+        } else {
+          pendingDataRef.current = null;
+          setData(next);
+        }
       }
     } finally {
       if (seq === requestSeq.current) {
@@ -102,15 +181,40 @@ export function ReadClientView({
 
   useEffect(() => {
     const cached = getReadCache(cacheKey);
+    const queuedRemovals = peekPendingReadRemovals(view);
+    const presentRemovals = cached
+      ? queuedRemovals.filter((id) => cached.data.items.some((item) => item.id === id))
+      : [];
+    const absentRemovals = queuedRemovals.filter((id) => !presentRemovals.includes(id));
+    if (absentRemovals.length > 0) {
+      clearPendingReadRemovals(absentRemovals);
+    }
+
     if (cached) {
       setData(cached.data);
-      if (isReadStale(cacheKey)) {
+      if (presentRemovals.length > 0) {
+        scheduleCollapse(presentRemovals, cacheKey, RETURN_COLLAPSE_DELAY_MS);
+      }
+      if (presentRemovals.length > 0 || isReadStale(cacheKey)) {
         void fetchLatest(cacheKey);
       }
     } else {
+      if (queuedRemovals.length > 0) {
+        clearPendingReadRemovals(queuedRemovals);
+      }
       void fetchLatest(cacheKey);
     }
-  }, [cacheKey, fetchLatest]);
+
+    return () => {
+      for (const timer of removalTimersRef.current) {
+        window.clearTimeout(timer);
+      }
+      removalTimersRef.current = [];
+      activeRemovalsRef.current.clear();
+      pendingDataRef.current = null;
+      setRemovingIds(new Set());
+    };
+  }, [cacheKey, view, fetchLatest, scheduleCollapse]);
 
   // Poll gently while any article is actively fetching or summarizing.
   const busy = Boolean(data?.items.some((item) => isBusy(item.status, item.summaryStatus)));
@@ -129,10 +233,16 @@ export function ReadClientView({
     window.history.pushState(null, "", href);
   }
 
-  const handleMutate = useCallback(() => {
-    invalidateReadCache();
-    void fetchLatest(cacheKey);
-  }, [cacheKey, fetchLatest]);
+  const handleMutate = useCallback(
+    (options?: { removedId?: string }) => {
+      markReadCacheStale();
+      if (options?.removedId) {
+        scheduleCollapse([options.removedId], cacheKey, 0);
+      }
+      void fetchLatest(cacheKey);
+    },
+    [cacheKey, fetchLatest, scheduleCollapse],
+  );
 
   const items = data?.items ?? [];
   const hasMore = data?.hasMore ?? false;
@@ -304,9 +414,11 @@ export function ReadClientView({
               key={item.id}
               item={item}
               from={cacheKey}
+              view={view}
               onMutate={handleMutate}
               justAdded={justAddedIds.has(item.id)}
               justSummarized={justSummarizedIds.has(item.id)}
+              removing={removingIds.has(item.id)}
             />
           ))}
         </ul>

@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { SerializedArticleItem } from "@/app/api/read/route";
 import { archiveAction, favoriteAction } from "@/app/actions";
 import { displayHostname } from "@/lib/favicon";
-import type { ArticleListItem } from "@/lib/library";
+import type { ArticleListItem, LibraryView } from "@/lib/library";
 import { articleHref } from "@/lib/reader-origin";
 import { ArticleStatus } from "./article-status";
 import { ArchiveIcon, InboxIcon, StarIcon } from "./icons";
@@ -16,20 +16,24 @@ import { SubmitButton } from "./submit-button";
 export function ArticleCard({
   item,
   from,
+  view,
   onMutate,
   justAdded = false,
   justSummarized = false,
+  removing = false,
 }: {
   item: ArticleListItem | SerializedArticleItem;
   from: string;
-  onMutate?: () => void;
+  view?: LibraryView;
+  onMutate?: (options?: { removedId?: string }) => void;
   justAdded?: boolean;
   justSummarized?: boolean;
+  removing?: boolean;
 }) {
   const t = useTranslations("Common");
   const title = item.title || displayHostname(item.url);
   return (
-    <li className={`wb-card-slot${justAdded ? " wb-card-added" : ""}`}>
+    <li className={`wb-card-slot${justAdded ? " wb-card-added" : ""}${removing ? " wb-card-removing" : ""}`}>
       <div className="wb-card-slot-inner">
         <div className={`card article-card${item.readAt ? "" : " unread"}${justSummarized ? " article-card-summarized" : ""}`}>
           <h2>
@@ -63,12 +67,15 @@ export function ArticleCard({
         summaryError={item.summaryError}
         summaryErrorMessage={item.summaryErrorMessage}
         hasSummary={Boolean(item.tldr)}
+        onRetry={onMutate ? () => onMutate() : undefined}
       />
       <div className="card-actions">
         <form
           action={async (formData) => {
             await archiveAction(formData);
-            onMutate?.();
+            const nextArchived = !item.archivedAt;
+            const leavesView = (nextArchived && view === "inbox") || (!nextArchived && view === "archive");
+            onMutate?.(leavesView ? { removedId: item.id } : undefined);
           }}
           className="inline-form"
         >
@@ -82,7 +89,8 @@ export function ArticleCard({
         <form
           action={async (formData) => {
             await favoriteAction(formData);
-            onMutate?.();
+            const leavesView = item.favorite && view === "favorites";
+            onMutate?.(leavesView ? { removedId: item.id } : undefined);
           }}
           className="inline-form"
         >

@@ -38,7 +38,7 @@ export function ReaderActions({
           </SubmitButton>
         </form>
       ) : (
-        <LeavingForm action={archiveAction} back={back}>
+        <LeavingForm action={archiveAction} back={back} articleId={article.id} removalKind="archive">
           <input type="hidden" name="id" value={article.id} />
           <input type="hidden" name="archived" value="true" />
           <SubmitButton>
@@ -73,7 +73,7 @@ export function ReaderActions({
         <FolderIcon />
         <span className="action-label">{folderName ?? tFolders("label")}</span>
       </button>
-      <LeavingForm action={deleteAction} back={back} className="inline-form reader-delete">
+      <LeavingForm action={deleteAction} back={back} articleId={article.id} removalKind="delete" className="inline-form reader-delete">
         <input type="hidden" name="id" value={article.id} />
         <ConfirmButton className="button danger" message={t("deleteConfirm")}>
           <TrashIcon />
