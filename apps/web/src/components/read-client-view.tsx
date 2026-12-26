@@ -86,9 +86,17 @@ export function ReadClientView({
   const requestSeq = useRef(0);
   const cacheKeyRef = useRef(cacheKey);
   cacheKeyRef.current = cacheKey;
+  const mountedRef = useRef(true);
   const activeRemovalsRef = useRef<Set<string>>(new Set());
   const pendingDataRef = useRef<{ key: string; data: ReadPageData } | null>(null);
   const removalTimersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // Seed client cache from SSR props on mount.
   useEffect(() => {
@@ -105,9 +113,11 @@ export function ReadClientView({
     if (prefersReducedMotion()) {
       clearPendingReadRemovals(fresh);
       pruneArticlesFromReadCache(key, idSet);
-      setData((prev) =>
-        prev ? { ...prev, items: prev.items.filter((item) => !idSet.has(item.id)) } : prev,
-      );
+      if (mountedRef.current && cacheKeyRef.current === key) {
+        setData((prev) =>
+          prev ? { ...prev, items: prev.items.filter((item) => !idSet.has(item.id)) } : prev,
+        );
+      }
       return;
     }
 
@@ -116,7 +126,7 @@ export function ReadClientView({
     }
 
     const startCollapse = () => {
-      if (cacheKeyRef.current !== key) return;
+      if (!mountedRef.current || cacheKeyRef.current !== key) return;
       setRemovingIds((prev) => {
         const next = new Set(prev);
         for (const id of fresh) next.add(id);
@@ -128,7 +138,7 @@ export function ReadClientView({
         for (const id of fresh) {
           activeRemovalsRef.current.delete(id);
         }
-        if (cacheKeyRef.current !== key) return;
+        if (!mountedRef.current || cacheKeyRef.current !== key) return;
         setRemovingIds((prev) => {
           const next = new Set(prev);
           for (const id of fresh) next.delete(id);
@@ -164,8 +174,8 @@ export function ReadClientView({
       if (!res.ok) return;
       const next = (await res.json()) as ReadPageData;
       setReadCache(key, next);
-      if (seq === requestSeq.current) {
-        if (activeRemovalsRef.current.size > 0 && cacheKeyRef.current === key) {
+      if (mountedRef.current && seq === requestSeq.current && cacheKeyRef.current === key) {
+        if (activeRemovalsRef.current.size > 0) {
           pendingDataRef.current = { key, data: next };
         } else {
           pendingDataRef.current = null;
@@ -173,7 +183,7 @@ export function ReadClientView({
         }
       }
     } finally {
-      if (seq === requestSeq.current) {
+      if (mountedRef.current && seq === requestSeq.current) {
         setRefreshing(false);
       }
     }
@@ -236,10 +246,12 @@ export function ReadClientView({
   const handleMutate = useCallback(
     (options?: { removedId?: string }) => {
       markReadCacheStale();
-      if (options?.removedId) {
-        scheduleCollapse([options.removedId], cacheKey, 0);
+      if (!mountedRef.current) return;
+      const currentKey = cacheKeyRef.current;
+      if (options?.removedId && currentKey === cacheKey) {
+        scheduleCollapse([options.removedId], currentKey, 0);
       }
-      void fetchLatest(cacheKey);
+      void fetchLatest(currentKey);
     },
     [cacheKey, fetchLatest, scheduleCollapse],
   );
