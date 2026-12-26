@@ -176,8 +176,10 @@ export function ReadClientView({
       if (!res.ok) return;
       const next = (await res.json()) as ReadPageData;
       const accepted = setReadCache(key, next, Date.now(), version);
-      if (accepted && mountedRef.current && seq === requestSeq.current && cacheKeyRef.current === key) {
-        if (activeRemovalsRef.current.size > 0) {
+      if (mountedRef.current && seq === requestSeq.current && cacheKeyRef.current === key) {
+        if (!accepted) {
+          void fetchLatest(key);
+        } else if (activeRemovalsRef.current.size > 0) {
           pendingDataRef.current = { key, data: next };
         } else {
           pendingDataRef.current = null;

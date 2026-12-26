@@ -204,7 +204,7 @@ describe("ReadClientView cache ordering", () => {
     expect(requests).toHaveLength(3);
   });
 
-  it("ignores an in-flight Favorites response that resolves after cache invalidation", async () => {
+  it("starts a replacement fetch in place when invalidation rejects the active Favorites load", async () => {
     const requests: Array<{ url: string; response: Deferred<Response> }> = [];
     globalThis.fetch = vi.fn((input: string | URL | Request) => {
       const url = String(input);
@@ -213,32 +213,37 @@ describe("ReadClientView cache ordering", () => {
       return response.promise;
     }) as typeof fetch;
 
-    await renderView("view=favorites");
-    expect(requests.map((r) => r.url)).toEqual(["/api/read?view=favorites"]);
+    // 1. Load Inbox first.
+    await renderView("");
+    expect(requests.map((r) => r.url)).toEqual(["/api/read"]);
+    await act(async () => {
+      requests[0]!.response.resolve(jsonResponse(makePage([{ id: "inbox-1", title: "Inbox article" }])));
+    });
+    expect(container.textContent).toContain("Inbox article");
 
-    // Invalidation happens while request #1 is still in flight.
+    // 2. Switch to uncached Favorites and invalidate while Favorites is still loading (e.g. late markOpenedAction).
+    await renderView("view=favorites");
+    expect(requests.map((r) => r.url)).toEqual(["/api/read", "/api/read?view=favorites"]);
+
     markReadCacheStale();
 
+    // 3. Resolving the rejected request must not apply stale data and must immediately start a replacement fetch.
     await act(async () => {
-      requests[0]!.response.resolve(jsonResponse(makePage([{ id: "fav-stale", title: "Pre-invalidation favorite" }])));
+      requests[1]!.response.resolve(jsonResponse(makePage([{ id: "fav-stale", title: "Pre-invalidation favorite" }])));
     });
     expect(container.textContent).not.toContain("Pre-invalidation favorite");
-
-    // Leaving and returning to Favorites must refetch rather than serving the pre-invalidation snapshot.
-    await renderView("");
-    await act(async () => {
-      requests[1]!.response.resolve(jsonResponse(makePage([{ id: "inbox-1", title: "Inbox article" }])));
-    });
-
-    await renderView("view=favorites");
     expect(requests.map((r) => r.url)).toEqual([
-      "/api/read?view=favorites",
       "/api/read",
       "/api/read?view=favorites",
+      "/api/read?view=favorites",
     ]);
+
+    // 4. Staying on Favorites, the replacement response populates the view and cache.
     await act(async () => {
       requests[2]!.response.resolve(jsonResponse(makePage([{ id: "fav-fresh", title: "Fresh favorite" }])));
     });
     expect(container.textContent).toContain("Fresh favorite");
+    expect(container.textContent).not.toContain("Inbox article");
+    expect(container.textContent).not.toContain("Pre-invalidation favorite");
   });
 });
