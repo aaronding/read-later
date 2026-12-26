@@ -45,17 +45,41 @@ interface PendingRemoval {
 }
 
 const readCache = new Map<string, Timestamped<ReadPageData>>();
+const readKeyVersions = new Map<string, number>();
+let readCacheVersionSeq = 0;
+let globalMinReadVersion = 0;
 const pendingReadRemovals = new Map<string, PendingRemoval>();
 let wordsCache: Timestamped<WordsPageData> | null = null;
+
+/** Starts a versioned fetch for `key` so older or pre-invalidation responses cannot overwrite the cache. */
+export function beginReadFetch(key: string): number {
+  const version = ++readCacheVersionSeq;
+  if (typeof window !== "undefined") {
+    readKeyVersions.set(key, version);
+  }
+  return version;
+}
 
 export function getReadCache(key: string): Timestamped<ReadPageData> | null {
   if (typeof window === "undefined") return null;
   return readCache.get(key) ?? null;
 }
 
-export function setReadCache(key: string, data: ReadPageData, fetchedAt = Date.now()): void {
-  if (typeof window === "undefined") return;
+export function setReadCache(
+  key: string,
+  data: ReadPageData,
+  fetchedAt = Date.now(),
+  version?: number,
+): boolean {
+  if (typeof window === "undefined") return false;
+  if (version !== undefined) {
+    const latestForKey = readKeyVersions.get(key) ?? 0;
+    if (version < globalMinReadVersion || version < latestForKey) {
+      return false;
+    }
+  }
   readCache.set(key, { data, fetchedAt });
+  return true;
 }
 
 export function isReadStale(key: string): boolean {
@@ -67,6 +91,8 @@ export function isReadStale(key: string): boolean {
 
 export function invalidateReadCache(): void {
   if (typeof window === "undefined") return;
+  globalMinReadVersion = ++readCacheVersionSeq;
+  readKeyVersions.clear();
   readCache.clear();
   pendingReadRemovals.clear();
 }
@@ -77,6 +103,7 @@ export function invalidateReadCache(): void {
  */
 export function markReadCacheStale(): void {
   if (typeof window === "undefined") return;
+  globalMinReadVersion = ++readCacheVersionSeq;
   for (const [key, entry] of readCache) {
     readCache.set(key, { data: entry.data, fetchedAt: 0 });
   }
