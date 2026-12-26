@@ -333,7 +333,7 @@ export function AdminModelsPanel({ models, defaults, defaultFeaturesByModel, sel
             </div>
           </div>
 
-          <div className={`card usage-table${showUnpriced ? " admin-table-scroll" : ""}`}>
+          <div className={`card usage-table admin-models-table${showUnpriced ? " admin-table-scroll" : ""}`}>
             <table>
               <thead>
                 <tr>
@@ -404,6 +404,7 @@ export function AdminModelsPanel({ models, defaults, defaultFeaturesByModel, sel
                       <td>
                         <select
                           aria-label={`Visibility for ${model.label}`}
+                          className="admin-models-visibility"
                           value={model.visibility}
                           disabled={pending}
                           onChange={(e) => handleVisibility(model.id, e.target.value)}

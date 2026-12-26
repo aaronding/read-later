@@ -3091,6 +3091,24 @@ select.admin-models-sort {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.admin-models-table td {
+  vertical-align: middle;
+}
+.admin-models-table td:first-child {
+  white-space: normal;
+  min-width: 170px;
+}
+.admin-models-table td:first-child code {
+  overflow-wrap: anywhere;
+}
+select.admin-models-visibility {
+  width: auto;
+  min-width: 7.75rem;
+  min-height: 32px;
+  font-size: 0.85rem;
+  padding: 0.25em 0.55em;
+  border-radius: 8px;
+}
 .admin-models-filters {
   display: flex;
   flex-wrap: wrap;
