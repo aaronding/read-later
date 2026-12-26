@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import {
   checkProvidersAction,
   fetchVendorModelsAction,
@@ -50,6 +50,9 @@ export function AdminModelsPanel({ models, defaults, defaultFeaturesByModel, sel
 
   // Defaults form state
   const [draftDefaults, setDraftDefaults] = useState<ModelDefaults>(defaults);
+  useEffect(() => {
+    setDraftDefaults(defaults);
+  }, [defaults]);
 
   // Edit metadata modal state
   const [editing, setEditing] = useState<AiModel | null>(null);
@@ -278,7 +281,18 @@ export function AdminModelsPanel({ models, defaults, defaultFeaturesByModel, sel
                 {visibleModels.length === 0 && (
                   <tr>
                     <td colSpan={6} className="muted">
-                      No models in this filter yet.
+                      {hiddenUnpricedCount > 0 ? (
+                        <div className="admin-models-row-actions">
+                          <span>
+                            All {hiddenUnpricedCount} model{hiddenUnpricedCount === 1 ? "" : "s"} in this filter are unpriced.
+                          </span>
+                          <button type="button" className="button ghost small" onClick={() => setShowUnpriced(true)}>
+                            Show unpriced
+                          </button>
+                        </div>
+                      ) : (
+                        "No models in this filter yet."
+                      )}
                     </td>
                   </tr>
                 )}

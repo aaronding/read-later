@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { downloadUserAgent } from "@/config/app";
 import { envInt, isEmailAdmin } from "@/config/env";
-import { isSummaryModel, type SummaryModel } from "@/config/models";
+import { isSummaryModel } from "@/config/models";
 import type { Db } from "@/db";
 import { articleUrls, articles, summaries, tags, users, type Article, type ContentSource, type Job } from "@/db/schema";
 import { englishText } from "@/i18n/stored-message";
@@ -27,6 +27,7 @@ import {
   type YoutubeVideoData,
   type YoutubeVideoMeta,
 } from "@/lib/extract/youtube";
+import { getCatalogModelRuntime } from "@/lib/model-catalog";
 import { decodeHtml, isHtmlContentType } from "@/lib/net/decode";
 import { FetchError, safeFetch, type SafeFetchResponse } from "@/lib/net/safe-fetch";
 import { refreshSearchVector } from "@/lib/search-index";
@@ -61,7 +62,7 @@ async function loadArticle(db: Db, job: Job): Promise<Article | undefined> {
  */
 export async function requestSummary(
   db: Db,
-  { userId, articleId, model }: { userId: string; articleId: string; model: SummaryModel },
+  { userId, articleId, model }: { userId: string; articleId: string; model: string },
 ): Promise<void> {
   await db.transaction(async (tx) => {
     await tx
@@ -401,9 +402,11 @@ export async function processArticle(db: Db, job: Job): Promise<void> {
       if (!allowance.reached) {
         const allowAudioFallback =
           ytData?.durationSeconds != null && ytData.durationSeconds <= YOUTUBE_AUDIO_FALLBACK_MAX_SECONDS;
+        const ytRuntime = await getCatalogModelRuntime(db, ytSettings.youtubeModel);
         const fromGemini = await transcribeYoutubeWithGemini({
           videoUrl: canonicalYoutubeUrl(ytId),
           model: ytSettings.youtubeModel,
+          price: ytRuntime?.price,
           allowAudioFallback,
           onAnswer: (usage) =>
             recordUsage(
@@ -576,15 +579,21 @@ export async function processArticleFailed(db: Db, job: Job, failure: JobFailure
     .where(and(eq(articles.id, job.articleId), eq(articles.userId, job.userId)));
 }
 
-function jobModel(job: Job): SummaryModel {
+async function resolveJobModel(db: Db, job: Job) {
   const model = job.payload.model;
-  if (!isSummaryModel(model)) throw new JobError(errorMessage("summary.unknownModel", { model: String(model) }), false);
-  return model;
+  if (typeof model !== "string" || !model.trim()) {
+    throw new JobError(errorMessage("summary.unknownModel", { model: String(model) }), false);
+  }
+  const runtime = await getCatalogModelRuntime(db, model);
+  if (!runtime && !isSummaryModel(model)) {
+    throw new JobError(errorMessage("summary.unknownModel", { model }), false);
+  }
+  return { model, runtime };
 }
 
 /** Summarize with one model and store the result. */
 export async function summarize(db: Db, job: Job): Promise<void> {
-  const model = jobModel(job);
+  const { model, runtime } = await resolveJobModel(db, job);
   const article = await loadArticle(db, job);
   if (!article) return;
   if (!article.textContent) throw new JobError(errorMessage("summary.noText"), false);
@@ -609,6 +618,9 @@ export async function summarize(db: Db, job: Job): Promise<void> {
   try {
     result = await summarizeArticle({
       model,
+      provider: runtime?.provider,
+      serverFallback: runtime?.serverFallback,
+      price: runtime?.price,
       existingTags: existingTags.map((tag) => tag.name),
       article: {
         title: article.title,
@@ -664,7 +676,8 @@ export async function summarize(db: Db, job: Job): Promise<void> {
 }
 
 export async function summarizeFailed(db: Db, job: Job, failure: JobFailure): Promise<void> {
-  if (!job.articleId || !isSummaryModel(job.payload.model)) return;
+  const model = job.payload.model;
+  if (!job.articleId || typeof model !== "string" || !model.trim()) return;
   await db
     .update(summaries)
     .set({
@@ -676,7 +689,7 @@ export async function summarizeFailed(db: Db, job: Job, failure: JobFailure): Pr
     .where(
       and(
         eq(summaries.articleId, job.articleId),
-        eq(summaries.model, job.payload.model),
+        eq(summaries.model, model),
         eq(summaries.userId, job.userId),
       ),
     );

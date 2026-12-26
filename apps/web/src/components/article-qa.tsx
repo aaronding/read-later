@@ -20,6 +20,7 @@ interface Props {
   articleId: string;
   initialQuestions: ArticleQaItem[];
   qaModelName: string;
+  modelLabels?: Record<string, string>;
   limit: number | null;
   paused: boolean;
   admin: boolean;
@@ -47,7 +48,7 @@ function formatQaDuration(ms: number | null | undefined, format: ReturnType<type
  * over SSE, keeps the thread persisted per article in Postgres, and lets the
  * user delete individual Q&As.
  */
-export function ArticleQA({ articleId, initialQuestions, qaModelName, limit, paused, admin }: Props) {
+export function ArticleQA({ articleId, initialQuestions, qaModelName, modelLabels, limit, paused, admin }: Props) {
   const t = useTranslations("Reader");
   const format = useFormatter();
 
@@ -197,7 +198,7 @@ export function ArticleQA({ articleId, initialQuestions, qaModelName, limit, pau
                   <div className="article-qa-answer">{item.answer}</div>
                   <div className="article-qa-item-footer">
                     <span className="muted small">
-                      {modelLabel(item.model)}
+                      {modelLabels?.[item.model] ?? modelLabel(item.model)}
                       {cost ? ` · ${cost}` : ""}
                       {duration ? ` · ${duration}` : ""}
                     </span>

@@ -8,7 +8,7 @@ import {
   type GenerateContentResponse,
   type GenerateContentResponseUsageMetadata,
 } from "@google/genai";
-import { estimateCostUsd, type SummaryModel } from "@/config/models";
+import { estimateCostUsd, type ModelPrice, type SummaryModel } from "@/config/models";
 import type { StoredMessage } from "@/i18n/stored-message";
 import { errorMessage } from "@/lib/error-message";
 import { parseGeminiYoutubeTranscript, type YoutubeCaptionCue } from "@/lib/extract/youtube";
@@ -171,17 +171,19 @@ export function describeGeminiApiError(
 }
 
 function geminiUsageOf(
-  requested: SummaryModel,
+  requested: string,
   servedModel: string,
   effort: Effort,
   started: number,
   stopReason: string | null,
   meta?: GenerateContentResponseUsageMetadata,
+  priceOverride?: ModelPrice | null,
 ): ModelUsage {
   const inputTokens = (meta?.promptTokenCount ?? 0) + (meta?.toolUsePromptTokenCount ?? 0);
   // Gemini bills thought tokens at the output token rate.
   const outputTokens = (meta?.candidatesTokenCount ?? 0) + (meta?.thoughtsTokenCount ?? 0);
   const costUsd =
+    (priceOverride ? estimateCostUsd(requested, inputTokens, outputTokens, priceOverride) : null) ??
     estimateCostUsd(servedModel, inputTokens, outputTokens) ??
     estimateCostUsd(requested, inputTokens, outputTokens);
   return {
@@ -217,7 +219,7 @@ function connectionDetail(error: TypeError): string {
  * thinking configured from SUMMARY_EFFORT, an overall time limit, usage
  * accounting (including partial streams) and normalized SummaryErrors.
  */
-export async function askGemini({ model, system, user, schema, failures, onAnswer }: ModelRequest): Promise<ModelAnswer> {
+export async function askGemini({ model, price, system, user, schema, failures, onAnswer }: ModelRequest): Promise<ModelAnswer> {
   if (!geminiClient && !process.env.GEMINI_API_KEY) {
     throw new SummaryError(errorMessage(failures.apiKeyRejected, { variable: "GEMINI_API_KEY", vercel: "Vercel" }), false);
   }
@@ -256,7 +258,7 @@ export async function askGemini({ model, system, user, schema, failures, onAnswe
   } catch (error) {
     // A stream that reported usage reached Gemini, and what it used so far counts.
     if (lastUsage) {
-      await onAnswer(geminiUsageOf(model, servedModel, effort, started, finishReason ?? promptBlockReason, lastUsage));
+      await onAnswer(geminiUsageOf(model, servedModel, effort, started, finishReason ?? promptBlockReason, lastUsage, price));
     }
     if (signal.aborted) {
       throw new SummaryError(errorMessage("summary.timeout"), true);
@@ -271,7 +273,7 @@ export async function askGemini({ model, system, user, schema, failures, onAnswe
   }
 
   const stopReason = finishReason ?? promptBlockReason;
-  const usage = geminiUsageOf(model, servedModel, effort, started, stopReason, lastUsage);
+  const usage = geminiUsageOf(model, servedModel, effort, started, stopReason, lastUsage, price);
   await onAnswer(usage);
 
   if (promptBlockReason && promptBlockReason !== BlockedReason.BLOCKED_REASON_UNSPECIFIED) {
@@ -303,6 +305,7 @@ export async function askGemini({ model, system, user, schema, failures, onAnswe
  */
 export async function streamGeminiText({
   model,
+  price,
   system,
   messages,
   maxTokens = QA_MAX_TOKENS,
@@ -354,7 +357,7 @@ export async function streamGeminiText({
     }
   } catch (error) {
     if (lastUsage) {
-      await onAnswer(geminiUsageOf(model, servedModel, effort, started, finishReason ?? promptBlockReason, lastUsage));
+      await onAnswer(geminiUsageOf(model, servedModel, effort, started, finishReason ?? promptBlockReason, lastUsage, price));
     }
     if (timeoutSignal.aborted) {
       throw new SummaryError(errorMessage("summary.timeout"), true);
@@ -372,7 +375,7 @@ export async function streamGeminiText({
   }
 
   const stopReason = finishReason ?? promptBlockReason;
-  const usage = geminiUsageOf(model, servedModel, effort, started, stopReason, lastUsage);
+  const usage = geminiUsageOf(model, servedModel, effort, started, stopReason, lastUsage, price);
   await onAnswer(usage);
 
   if (promptBlockReason && promptBlockReason !== BlockedReason.BLOCKED_REASON_UNSPECIFIED) {
@@ -422,7 +425,8 @@ const YOUTUBE_TRANSCRIBE_MAX_TOKENS = 32_768;
 
 export interface YoutubeTranscriptionRequest {
   videoUrl: string;
-  model?: SummaryModel;
+  model?: string;
+  price?: ModelPrice | null;
   /** Fall back to the AUDIO layer when TRANSCRIPT returns empty (caller should bound by duration). */
   allowAudioFallback?: boolean;
   onAnswer: (usage: ModelUsage) => Promise<void>;
@@ -435,9 +439,10 @@ export interface YoutubeTranscriptionResult {
 
 async function runYoutubeLayer(
   videoUrl: string,
-  model: SummaryModel,
+  model: string,
   layer: VideoMetadataContentLayer,
   onAnswer: (usage: ModelUsage) => Promise<void>,
+  price?: ModelPrice | null,
 ): Promise<YoutubeTranscriptionResult | null> {
   const started = Date.now();
   const signal = AbortSignal.timeout(YOUTUBE_TRANSCRIBE_TIMEOUT_MS);
@@ -483,7 +488,7 @@ async function runYoutubeLayer(
   } catch (error) {
     if (lastUsage) {
       await onAnswer(
-        geminiUsageOf(model, servedModel, effort, started, finishReason ?? promptBlockReason, lastUsage),
+        geminiUsageOf(model, servedModel, effort, started, finishReason ?? promptBlockReason, lastUsage, price),
       );
     }
     console.warn(`Gemini YouTube ${layer} fallback failed:`, error instanceof Error ? error.message : String(error));
@@ -491,7 +496,7 @@ async function runYoutubeLayer(
   }
 
   const stopReason = finishReason ?? promptBlockReason;
-  await onAnswer(geminiUsageOf(model, servedModel, effort, started, stopReason, lastUsage));
+  await onAnswer(geminiUsageOf(model, servedModel, effort, started, stopReason, lastUsage, price));
 
   if (promptBlockReason && promptBlockReason !== BlockedReason.BLOCKED_REASON_UNSPECIFIED) return null;
   if (finishReason && DECLINED_FINISH_REASONS.has(finishReason)) return null;
@@ -514,13 +519,14 @@ async function runYoutubeLayer(
 export async function transcribeYoutubeWithGemini({
   videoUrl,
   model = YOUTUBE_TRANSCRIBE_MODEL,
+  price,
   allowAudioFallback = false,
   onAnswer,
 }: YoutubeTranscriptionRequest): Promise<YoutubeTranscriptionResult | null> {
   if (!geminiClient && !process.env.GEMINI_API_KEY?.trim()) return null;
 
-  const fromTranscript = await runYoutubeLayer(videoUrl, model, VideoMetadataContentLayer.TRANSCRIPT, onAnswer);
+  const fromTranscript = await runYoutubeLayer(videoUrl, model, VideoMetadataContentLayer.TRANSCRIPT, onAnswer, price);
   if (fromTranscript) return fromTranscript;
   if (!allowAudioFallback) return null;
-  return runYoutubeLayer(videoUrl, model, VideoMetadataContentLayer.AUDIO, onAnswer);
+  return runYoutubeLayer(videoUrl, model, VideoMetadataContentLayer.AUDIO, onAnswer, price);
 }

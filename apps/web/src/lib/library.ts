@@ -1,5 +1,4 @@
 import { and, asc, count, desc, eq, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
-import { isSummaryModel, type SummaryModel } from "@/config/models";
 import type { Db } from "@/db";
 import { articles, jobs, summaries, type Article, type Summary } from "@/db/schema";
 import type { StoredMessage } from "@/i18n/stored-message";
@@ -325,7 +324,7 @@ export async function retryArticle(db: Db, userId: string, id: string, { admin }
 }
 
 /** "Re-summarize with…": runs the model again and shows its summary. */
-export async function resummarize(db: Db, userId: string, id: string, model: SummaryModel, show = true) {
+export async function resummarize(db: Db, userId: string, id: string, model: string, show = true) {
   const found = await getArticle(db, userId, id);
   if (!found?.article.textContent) return false;
   if (show) await db.update(articles).set({ summaryModel: model }).where(own(userId, id));
@@ -334,6 +333,6 @@ export async function resummarize(db: Db, userId: string, id: string, model: Sum
 }
 
 /** Shows an existing summary without running anything. */
-export async function showSummaryFrom(db: Db, userId: string, id: string, model: SummaryModel) {
+export async function showSummaryFrom(db: Db, userId: string, id: string, model: string) {
   await db.update(articles).set({ summaryModel: model }).where(own(userId, id));
 }

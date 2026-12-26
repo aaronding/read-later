@@ -1,17 +1,16 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { userAppearance, userSettings, type AiFeature, type AiModel } from "@/db/schema";
-import { isGeminiModel, isSummaryModel, type SummaryModel } from "@/config/models";
 import { toAppearance, type Appearance } from "./appearance";
 import { isLocale, type AppLocale } from "@/i18n/locales";
 import { getModelDefaults, listCatalogModels, listSelectableModels, type ModelDefaults } from "./model-catalog";
 
 export interface Settings {
-  defaultModel: SummaryModel;
-  translationModel: SummaryModel;
-  qaModel: SummaryModel;
-  wordbookModel: SummaryModel;
-  youtubeModel: SummaryModel;
+  defaultModel: string;
+  translationModel: string;
+  qaModel: string;
+  wordbookModel: string;
+  youtubeModel: string;
   /** The interface language, or null to follow the browser. */
   locale: AppLocale | null;
 }
@@ -36,16 +35,9 @@ export interface SettingsView {
   unavailableCategories: Array<{ feature: AiFeature; modelId: string }>;
 }
 
-function resolveWithCatalog(
-  chosen: string | null | undefined,
-  fallback: string,
-  allowedIds: Set<string>,
-  videoOnly = false,
-): string {
+function resolveWithCatalog(chosen: string | null | undefined, fallback: string, allowedIds: Set<string>): string {
   if (!chosen) return fallback;
   if (allowedIds.has(chosen)) return chosen;
-  if (!videoOnly && isSummaryModel(chosen)) return fallback;
-  if (videoOnly && isGeminiModel(chosen)) return fallback;
   return fallback;
 }
 
@@ -58,15 +50,15 @@ export async function getSettings(db: Db, userId: string): Promise<Settings> {
     catalog.filter((m) => m.available && m.supportsVideo && (m.visibility === "public" || m.visibility === "admin")).map((m) => m.id),
   );
 
-  const defaultModel = resolveWithCatalog(row?.defaultModel, defaults.summary, availableIds) as SummaryModel;
+  const defaultModel = resolveWithCatalog(row?.defaultModel, defaults.summary, availableIds);
   const translationFallback = row?.defaultModel && availableIds.has(row.defaultModel) ? defaultModel : defaults.translation;
 
   return {
     defaultModel,
-    translationModel: resolveWithCatalog(row?.translationModel, translationFallback, availableIds) as SummaryModel,
-    qaModel: resolveWithCatalog(row?.qaModel, defaults.qa, availableIds) as SummaryModel,
-    wordbookModel: resolveWithCatalog(row?.wordbookModel, defaults.wordbook, availableIds) as SummaryModel,
-    youtubeModel: resolveWithCatalog(row?.youtubeModel, defaults.youtube, availableVideoIds, true) as SummaryModel,
+    translationModel: resolveWithCatalog(row?.translationModel, translationFallback, availableIds),
+    qaModel: resolveWithCatalog(row?.qaModel, defaults.qa, availableIds),
+    wordbookModel: resolveWithCatalog(row?.wordbookModel, defaults.wordbook, availableIds),
+    youtubeModel: resolveWithCatalog(row?.youtubeModel, defaults.youtube, availableVideoIds),
     locale: isLocale(row?.locale) ? row.locale : null,
   };
 }
@@ -115,17 +107,17 @@ export async function getSettingsView(db: Db, userId: string, options: { isAdmin
   }
 
   const labelFor = (id: string) => byId.get(id)?.label ?? id;
-  const defaultModel = resolveWithCatalog(selected.defaultModel, defaults.summary, allowedIds) as SummaryModel;
+  const defaultModel = resolveWithCatalog(selected.defaultModel, defaults.summary, allowedIds);
   const translationFallback = selected.defaultModel && allowedIds.has(selected.defaultModel) ? defaultModel : defaults.translation;
 
   return {
     selected,
     resolved: {
       defaultModel,
-      translationModel: resolveWithCatalog(selected.translationModel, translationFallback, allowedIds) as SummaryModel,
-      qaModel: resolveWithCatalog(selected.qaModel, defaults.qa, allowedIds) as SummaryModel,
-      wordbookModel: resolveWithCatalog(selected.wordbookModel, defaults.wordbook, allowedIds) as SummaryModel,
-      youtubeModel: resolveWithCatalog(selected.youtubeModel, defaults.youtube, allowedVideoIds, true) as SummaryModel,
+      translationModel: resolveWithCatalog(selected.translationModel, translationFallback, allowedIds),
+      qaModel: resolveWithCatalog(selected.qaModel, defaults.qa, allowedIds),
+      wordbookModel: resolveWithCatalog(selected.wordbookModel, defaults.wordbook, allowedIds),
+      youtubeModel: resolveWithCatalog(selected.youtubeModel, defaults.youtube, allowedVideoIds),
       locale: isLocale(row?.locale) ? row.locale : null,
     },
     defaults,

@@ -1,10 +1,10 @@
 import { and, asc, eq } from "drizzle-orm";
 import { envInt, isEmailAdmin } from "@/config/env";
-import type { SummaryModel } from "@/config/models";
 import type { Db } from "@/db";
 import { articleQuestions, articles, type Article, type ArticleQuestion } from "@/db/schema";
 import { getAllowance } from "@/lib/allowance";
 import { errorMessage } from "@/lib/error-message";
+import { getCatalogModelRuntime } from "@/lib/model-catalog";
 import { getSettings } from "@/lib/settings";
 import { prepareArticleText } from "@/lib/summarize/prompt";
 import { MAX_QA_QUESTION_CHARS, QA_SYSTEM_PROMPT, buildQaMessages } from "@/lib/summarize/qa-prompt";
@@ -50,7 +50,7 @@ export async function deleteArticleQuestion(
 export interface QaPreflightResult {
   article: Article;
   history: ArticleQuestion[];
-  model: SummaryModel;
+  model: string;
 }
 
 export type QaPreflightError =
@@ -139,7 +139,7 @@ export async function answerArticleQuestion(
     userId: string;
     article: Article;
     history: ArticleQuestion[];
-    model: SummaryModel;
+    model: string;
     question: string;
     signal?: AbortSignal;
     onDelta: (chunk: string) => void;
@@ -161,8 +161,12 @@ export async function answerArticleQuestion(
     question,
   );
 
+  const runtime = await getCatalogModelRuntime(db, model);
   const result = await streamModelText({
     model,
+    provider: runtime?.provider,
+    serverFallback: runtime?.serverFallback,
+    price: runtime?.price,
     system: QA_SYSTEM_PROMPT,
     messages,
     effort: "low",
