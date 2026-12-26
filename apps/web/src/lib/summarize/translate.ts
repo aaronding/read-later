@@ -1,7 +1,7 @@
 import { z } from "zod";
-import type { SummaryModel } from "@/config/models";
 import { errorMessage } from "@/lib/error-message";
 import type { TranslationLanguage } from "./languages";
+import type { ModelRuntimeOptions } from "./shared";
 import { SummaryError, askModel, type FailureMessages, type ModelAnswer, type ModelRequest } from "./summarize";
 import {
   TRANSLATION_JSON_SCHEMA,
@@ -31,17 +31,28 @@ export interface TranslationResult extends Omit<ModelAnswer, "json"> {
   keyPoints: string[];
 }
 
-export interface TranslateInput {
+export interface TranslateInput extends ModelRuntimeOptions {
   /** The model that wrote the summary, which translates it too. */
-  model: SummaryModel;
+  model: string;
   summary: SummaryToTranslate;
   target: TranslationLanguage;
   onAnswer: ModelRequest["onAnswer"];
 }
 
-export async function translateSummary({ model, summary, target, onAnswer }: TranslateInput): Promise<TranslationResult> {
+export async function translateSummary({
+  model,
+  provider,
+  serverFallback,
+  price,
+  summary,
+  target,
+  onAnswer,
+}: TranslateInput): Promise<TranslationResult> {
   const { json, ...call } = await askModel({
     model,
+    provider,
+    serverFallback,
+    price,
     system: TRANSLATION_SYSTEM_PROMPT,
     user: buildTranslationMessage(summary, target),
     schema: TRANSLATION_JSON_SCHEMA,

@@ -3053,6 +3053,62 @@ textarea {
 .admin-models-stats strong {
   font-size: 1.25rem;
 }
+.admin-models-controls {
+  display: grid;
+  gap: 0.55rem;
+}
+.admin-models-controls-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem 0.9rem;
+}
+.admin-models-controls-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 0.9rem;
+  margin-left: auto;
+}
+.admin-models-controls-right .admin-toggle {
+  margin-left: 0;
+  white-space: nowrap;
+}
+select.admin-models-sort {
+  width: auto;
+  max-width: 100%;
+  min-height: 32px;
+  font-size: 0.85rem;
+  padding: 0.25em 0.65em;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.admin-models-date {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.admin-models-table td {
+  vertical-align: middle;
+}
+.admin-models-table td:first-child {
+  white-space: normal;
+  min-width: 170px;
+}
+.admin-models-table td:first-child code {
+  overflow-wrap: anywhere;
+}
+select.admin-models-visibility {
+  width: auto;
+  min-width: 7.75rem;
+  min-height: 32px;
+  font-size: 0.85rem;
+  padding: 0.25em 0.55em;
+  border-radius: 8px;
+}
 .admin-models-filters {
   display: flex;
   flex-wrap: wrap;
@@ -3236,6 +3292,7 @@ textarea {
 }
 .admin-toggle-track {
   position: relative;
+  flex: none;
   width: 2.25rem;
   height: 1.25rem;
   border-radius: 999px;

@@ -1,6 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { MODEL_INFO, estimateCostUsd, type SummaryModel } from "@/config/models";
+import {
+  MODEL_INFO,
+  defaultServerFallback,
+  estimateCostUsd,
+  isSummaryModel,
+  modelProvider,
+  type ModelPrice,
+} from "@/config/models";
 import type { StoredMessage } from "@/i18n/stored-message";
 import { errorMessage } from "@/lib/error-message";
 import {
@@ -33,6 +40,7 @@ import {
   type FailureMessages,
   type ModelAnswer,
   type ModelRequest,
+  type ModelRuntimeOptions,
   type ModelUsage,
   type TextStreamAnswer,
   type TextStreamRequest,
@@ -79,7 +87,7 @@ const SummaryOutput = z.object({
 });
 
 export interface SummaryResult {
-  model: SummaryModel;
+  model: string;
   servedModel: string;
   effort: Effort;
   language: string | null;
@@ -110,13 +118,18 @@ function dedupe(values: string[]): string[] {
   return out;
 }
 
+function supportsServerFallback(model: string, override?: boolean): boolean {
+  if (override !== undefined) return override;
+  return isSummaryModel(model) ? MODEL_INFO[model].serverFallback : defaultServerFallback(model);
+}
+
 /**
  * Token use and cost across every attempt in the response. With refusal
  * fallbacks, usage.iterations lists the declined attempt and the fallback
  * model's answer separately, each with its own model and price. Counting all
  * of them gives an upper estimate.
  */
-function usageTotals(message: Anthropic.Beta.BetaMessage, requested: SummaryModel) {
+function usageTotals(message: Anthropic.Beta.BetaMessage, requested: string, priceOverride?: ModelPrice | null) {
   const iterations = message.usage.iterations?.filter(
     (entry): entry is Anthropic.Beta.BetaMessageIterationUsage | Anthropic.Beta.BetaFallbackMessageIterationUsage =>
       entry.type === "message" || entry.type === "fallback_message",
@@ -139,7 +152,8 @@ function usageTotals(message: Anthropic.Beta.BetaMessage, requested: SummaryMode
       ];
   let cost: number | null = 0;
   for (const attempt of attempts) {
-    const part = estimateCostUsd(attempt.model, attempt.input, attempt.output);
+    const matchesRequested = attempt.model === requested || attempt.model.startsWith(`${requested}-`);
+    const part = estimateCostUsd(attempt.model, attempt.input, attempt.output, matchesRequested ? priceOverride : undefined);
     cost = cost === null || part === null ? null : cost + part;
   }
   return {
@@ -203,14 +217,23 @@ export function describeApiError(
  * an overall time limit and, where the model has one, the server-side refusal
  * fallback. Failures become SummaryErrors with the request's own messages.
  */
-export async function askClaude({ model, system, user, schema, failures, onAnswer }: ModelRequest): Promise<ModelAnswer> {
+export async function askClaude({
+  model,
+  serverFallback,
+  price,
+  system,
+  user,
+  schema,
+  failures,
+  onAnswer,
+}: ModelRequest): Promise<ModelAnswer> {
   const effort = summaryEffort();
   const started = Date.now();
 
   const usageOf = (answer: Anthropic.Beta.BetaMessage): ModelUsage => ({
     servedModel: answer.model ?? model,
     effort,
-    ...usageTotals(answer, model),
+    ...usageTotals(answer, model, price),
     durationMs: Date.now() - started,
     stopReason: answer.stop_reason ?? null,
   });
@@ -226,10 +249,10 @@ export async function askClaude({ model, system, user, schema, failures, onAnswe
       messages: [{ role: "user", content: user }],
       thinking: { type: "adaptive" },
       output_config: { effort, format: { type: "json_schema", schema } },
-      // Opus 5.5 and Sonnet 5.5: if a safety classifier declines the request,
+      // Opus 5.5/5.6 and Sonnet 5.5/5.6: if a safety classifier declines the request,
       // the API retries it on Anthropic's recommended fallback model. Haiku 5.5
       // has no server-side fallback, so the parameter is left off.
-      ...(MODEL_INFO[model].serverFallback
+      ...(supportsServerFallback(model, serverFallback)
         ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
         : {}),
     }, { signal });
@@ -291,7 +314,7 @@ export async function askClaude({ model, system, user, schema, failures, onAnswe
  * or Google). Both summaries and translations go through here.
  */
 export async function askModel(request: ModelRequest): Promise<ModelAnswer> {
-  if (MODEL_INFO[request.model].provider === "google") {
+  if ((request.provider ?? modelProvider(request.model)) === "google") {
     return askGemini(request);
   }
   return askClaude(request);
@@ -303,6 +326,8 @@ export async function askModel(request: ModelRequest): Promise<ModelAnswer> {
  */
 export async function streamClaudeText({
   model,
+  serverFallback,
+  price,
   system,
   messages,
   maxTokens = QA_MAX_TOKENS,
@@ -316,7 +341,7 @@ export async function streamClaudeText({
   const usageOf = (answer: Anthropic.Beta.BetaMessage): ModelUsage => ({
     servedModel: answer.model ?? model,
     effort,
-    ...usageTotals(answer, model),
+    ...usageTotals(answer, model, price),
     durationMs: Date.now() - started,
     stopReason: answer.stop_reason ?? null,
   });
@@ -336,7 +361,7 @@ export async function streamClaudeText({
         messages,
         thinking: { type: "adaptive" },
         output_config: { effort },
-        ...(MODEL_INFO[model].serverFallback
+        ...(supportsServerFallback(model, serverFallback)
           ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
           : {}),
       },
@@ -402,25 +427,36 @@ export async function streamClaudeText({
 
 /** One plain-text streaming request, routed to the model's provider. */
 export async function streamModelText(request: TextStreamRequest): Promise<TextStreamAnswer> {
-  if (MODEL_INFO[request.model].provider === "google") {
+  if ((request.provider ?? modelProvider(request.model)) === "google") {
     return streamGeminiText(request);
   }
   return streamClaudeText(request);
 }
 
-export interface SummarizeInput {
-  model: SummaryModel;
+export interface SummarizeInput extends ModelRuntimeOptions {
+  model: string;
   article: PromptArticle;
   existingTags: string[];
   onAnswer: ModelRequest["onAnswer"];
 }
 
-export async function summarizeArticle({ model, article, existingTags, onAnswer }: SummarizeInput): Promise<SummaryResult> {
+export async function summarizeArticle({
+  model,
+  provider,
+  serverFallback,
+  price,
+  article,
+  existingTags,
+  onAnswer,
+}: SummarizeInput): Promise<SummaryResult> {
   const prepared = prepareArticleText(article.text, maxInputChars());
   // From the whole article, so one cut for length still gets a long one's points.
   const keyPoints = keyPointCount(article.text);
   const answer = await askModel({
     model,
+    provider,
+    serverFallback,
+    price,
     system: SUMMARY_SYSTEM_PROMPT,
     user: buildUserMessage(article, prepared, existingTags, keyPoints),
     schema: SUMMARY_JSON_SCHEMA,

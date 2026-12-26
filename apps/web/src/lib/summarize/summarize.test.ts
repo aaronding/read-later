@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { ApiError, BlockedReason, FinishReason, ThinkingLevel, type GenerateContentResponse, type GoogleGenAI } from "@google/genai";
 import { afterEach, describe, expect, it } from "vitest";
-import { estimateCostUsd } from "@/config/models";
+import { estimateCostUsd, lookupKnownModelPrice } from "@/config/models";
 import { englishText } from "@/i18n/stored-message";
 import { YOUTUBE_TRANSCRIBE_MODEL, transcribeYoutubeWithGemini } from "./gemini";
 import {
@@ -11,6 +11,7 @@ import {
   geminiThinkingLevel,
   isRetryableApiError,
   isRetryableGeminiApiError,
+  setAnthropicClient,
   setGeminiClient,
   summarizeArticle,
   type ModelUsage,
@@ -330,5 +331,87 @@ describe("summarizeArticle with Gemini", () => {
     expect(result).toEqual({ language: "en", captions: [{ startSec: 5, text: "Hello from audio." }] });
     expect(usages).toHaveLength(2);
     expect(usages[0]).toMatchObject({ inputTokens: 200, outputTokens: 50 });
+  });
+
+  it("routes newly discovered Gemini and Claude models dynamically and honors DB price overrides", async () => {
+    // Gemini Helium (not in static MODEL_INFO) should route to Gemini and compute cost.
+    setGeminiClient(
+      streamOf([
+        {
+          modelVersion: "models/gemini-helium",
+          text: JSON.stringify({ tldr: "Helium summary", key_points: ["Fast", "Cheap"], suggested_tags: ["ai"] }),
+          candidates: [{ finishReason: FinishReason.STOP }],
+          usageMetadata: { promptTokenCount: 2_000, candidatesTokenCount: 400, thoughtsTokenCount: 100 },
+        },
+      ]),
+    );
+    const heliumResult = await summarizeArticle({
+      model: "gemini-helium",
+      article: sampleArticle,
+      existingTags: [],
+      onAnswer: async () => {},
+    });
+    expect(heliumResult.tldr).toBe("Helium summary");
+    expect(heliumResult.costUsd).toBeCloseTo((2_000 * 1.5 + 500 * 7.5) / 1e6, 8);
+
+    // Custom DB price override should win over the static pricing table.
+    setGeminiClient(
+      streamOf([
+        {
+          modelVersion: "models/gemini-helium",
+          text: JSON.stringify({ tldr: "Custom price", key_points: ["One"], suggested_tags: [] }),
+          candidates: [{ finishReason: FinishReason.STOP }],
+          usageMetadata: { promptTokenCount: 1_000, candidatesTokenCount: 1_000 },
+        },
+      ]),
+    );
+    const customPriceResult = await summarizeArticle({
+      model: "gemini-helium",
+      price: { input: 2, output: 10 },
+      article: sampleArticle,
+      existingTags: [],
+      onAnswer: async () => {},
+    });
+    expect(customPriceResult.costUsd).toBeCloseTo((1_000 * 2 + 1_000 * 10) / 1e6, 8);
+
+    // Newly discovered Claude model (claude-opus-5-6) should route to Anthropic without crashing on MODEL_INFO.
+    const seenParams: Array<Record<string, unknown>> = [];
+    setAnthropicClient({
+      beta: {
+        messages: {
+          stream: (params: Record<string, unknown>) => {
+            seenParams.push(params);
+            return {
+              finalMessage: async () => ({
+                model: "claude-opus-5-6",
+                stop_reason: "end_turn",
+                content: [{ type: "text", text: JSON.stringify({ tldr: "Opus 5.6 summary", key_points: ["Point"], suggested_tags: [] }) }],
+                usage: { input_tokens: 1_000, output_tokens: 500 },
+              }),
+            };
+          },
+        },
+      },
+    } as unknown as Anthropic);
+    try {
+      const claudeResult = await summarizeArticle({
+        model: "claude-opus-5-6",
+        serverFallback: true,
+        price: { input: 4, output: 20 },
+        article: sampleArticle,
+        existingTags: [],
+        onAnswer: async () => {},
+      });
+      expect(claudeResult.tldr).toBe("Opus 5.6 summary");
+      expect(claudeResult.costUsd).toBeCloseTo((1_000 * 4 + 500 * 20) / 1e6, 8);
+      expect(seenParams[0]).toMatchObject({ model: "claude-opus-5-6", fallbacks: "default" });
+    } finally {
+      setAnthropicClient(undefined);
+    }
+
+    // Curated pricing handles scheduled Gemini 3.8 Flash date rollover and dated Claude snapshots.
+    expect(lookupKnownModelPrice("gemini-3.8-flash", new Date("2026-12-31T23:59:59Z"))).toEqual({ input: 0.75, output: 3.75 });
+    expect(lookupKnownModelPrice("gemini-3.8-flash", new Date("2027-01-01T00:00:00Z"))).toEqual({ input: 1.5, output: 7.5 });
+    expect(lookupKnownModelPrice("claude-opus-4-5-20251101")).toEqual({ input: 5, output: 25 });
   });
 });

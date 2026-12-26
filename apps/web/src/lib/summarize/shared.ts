@@ -1,5 +1,5 @@
 import { envInt, envString } from "@/config/env";
-import type { SummaryModel } from "@/config/models";
+import type { ModelPrice, ModelProvider } from "@/config/models";
 import type { StoredMessage } from "@/i18n/stored-message";
 import type { ErrorKey } from "@/lib/error-message";
 
@@ -84,8 +84,17 @@ export const QA_FAILURES: FailureMessages = {
   apiKeyRejectedWithDetail: "qa.apiKeyRejectedWithDetail",
 };
 
-export interface ModelRequest {
-  model: SummaryModel;
+export interface ModelRuntimeOptions {
+  /** Provider override from the DB catalog (`ai_models.provider`). */
+  provider?: ModelProvider;
+  /** Server-side refusal fallback override from the DB catalog (`ai_models.server_fallback`). */
+  serverFallback?: boolean;
+  /** Pricing override from the DB catalog (`ai_models.*_price_usd`). */
+  price?: ModelPrice | null;
+}
+
+export interface ModelRequest extends ModelRuntimeOptions {
+  model: string;
   system: string;
   user: string;
   /** The JSON schema the answer must follow. */
@@ -121,8 +130,8 @@ export interface TextStreamMessage {
   content: string;
 }
 
-export interface TextStreamRequest {
-  model: SummaryModel;
+export interface TextStreamRequest extends ModelRuntimeOptions {
+  model: string;
   system: string;
   messages: TextStreamMessage[];
   maxTokens?: number;

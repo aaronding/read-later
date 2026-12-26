@@ -14,16 +14,30 @@ import {
 } from "@/db/schema";
 import {
   anyProviderConfigured,
+  defaultServerFallback,
   initialDefaultModel,
   isProviderConfigured,
+  modelProvider,
+  parseReleaseDate,
   qaModel as defaultQaModel,
+  type ModelPrice,
   type ModelProvider,
 } from "@/config/models";
+import { fetchLiveVendorMetadata, resolveVendorPrice, resolveVendorReleaseDate } from "./model-pricing";
+import { sortCatalogModels } from "./model-sort";
 
 export const AI_FEATURES: readonly AiFeature[] = ["summary", "translation", "qa", "wordbook", "youtube"] as const;
 export const MODEL_VISIBILITIES: readonly ModelVisibility[] = ["discovered", "admin", "public", "retired"] as const;
 
 export type ModelDefaults = Record<AiFeature, string>;
+
+export interface CatalogModelRuntime {
+  id: string;
+  provider: ModelProvider;
+  label: string;
+  serverFallback: boolean;
+  price: ModelPrice | null;
+}
 
 export interface FeatureSelectionCounts {
   summary: number;
@@ -36,17 +50,11 @@ export interface FeatureSelectionCounts {
 
 export interface VendorFetchResult {
   discovered: string[];
+  pricedUpdated: string[];
   markedUnavailable: string[];
   errors: Array<{ provider: ModelProvider; message: string }>;
   syncedProviders: ModelProvider[];
 }
-
-const VISIBILITY_ORDER: Record<ModelVisibility, number> = {
-  public: 0,
-  admin: 1,
-  discovered: 2,
-  retired: 3,
-};
 
 const EMPTY_COUNTS: FeatureSelectionCounts = {
   summary: 0,
@@ -98,16 +106,10 @@ async function logHistory(
   });
 }
 
-/** All models in the catalog, sorted for the admin table. */
+/** All models in the catalog, sorted by release date desc, then price asc by default. */
 export async function listCatalogModels(db: Db): Promise<AiModel[]> {
   const rows = await db.select().from(aiModels);
-  return rows.sort((a, b) => {
-    const vDiff = (VISIBILITY_ORDER[a.visibility] ?? 9) - (VISIBILITY_ORDER[b.visibility] ?? 9);
-    if (vDiff !== 0) return vDiff;
-    const pDiff = a.provider.localeCompare(b.provider);
-    if (pDiff !== 0) return pDiff;
-    return a.label.localeCompare(b.label);
-  });
+  return sortCatalogModels(rows, "release_desc_price_asc");
 }
 
 /**
@@ -236,6 +238,7 @@ export interface ModelMetadataPatch {
   shortLabel?: string;
   supportsVideo?: boolean;
   serverFallback?: boolean;
+  releasedAt?: Date | null;
   inputPriceUsd?: number | null;
   outputPriceUsd?: number | null;
   longPromptOverTokens?: number | null;
@@ -243,7 +246,7 @@ export interface ModelMetadataPatch {
   longPromptOutputPriceUsd?: number | null;
 }
 
-/** Edits a model's display label, pricing, and capability flags. */
+/** Edits a model's display label, release date, pricing, and capability flags. */
 export async function updateModelMetadata(
   db: Db,
   modelId: string,
@@ -265,6 +268,7 @@ export async function updateModelMetadata(
   if (patch.shortLabel !== undefined && patch.shortLabel.trim()) update.shortLabel = patch.shortLabel.trim();
   if (patch.supportsVideo !== undefined) update.supportsVideo = patch.supportsVideo;
   if (patch.serverFallback !== undefined) update.serverFallback = patch.serverFallback;
+  if (patch.releasedAt !== undefined) update.releasedAt = patch.releasedAt;
   if (patch.inputPriceUsd !== undefined) update.inputPriceUsd = patch.inputPriceUsd;
   if (patch.outputPriceUsd !== undefined) update.outputPriceUsd = patch.outputPriceUsd;
   if (patch.longPromptOverTokens !== undefined) update.longPromptOverTokens = patch.longPromptOverTokens;
@@ -444,52 +448,151 @@ function shortLabelFromLabel(label: string, id: string): string {
   return parts.length > 0 ? parts[parts.length - 1]! : id;
 }
 
-async function fetchAnthropicModels(): Promise<Array<{ id: string; label: string; supportsVideo: boolean }>> {
-  const key = process.env.ANTHROPIC_API_KEY?.trim();
-  if (!key) return [];
-  const res = await fetch("https://api.anthropic.com/v1/models?limit=100", {
-    headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!res.ok) throw new Error(`Anthropic returned HTTP ${res.status}`);
-  const data = (await res.json()) as { data?: Array<{ id?: string; display_name?: string }> };
-  return (data.data ?? [])
-    .filter((item): item is { id: string; display_name?: string } => typeof item.id === "string" && item.id.length > 0)
-    .map((item) => ({
-      id: item.id,
-      label: item.display_name?.trim() || item.id,
-      supportsVideo: false,
-    }));
+/** Extracts a ModelPrice from an `ai_models` row when both input and output prices are set. */
+export function priceFromCatalogModel(
+  model: Pick<
+    AiModel,
+    "inputPriceUsd" | "outputPriceUsd" | "longPromptOverTokens" | "longPromptInputPriceUsd" | "longPromptOutputPriceUsd"
+  >,
+): ModelPrice | null {
+  if (model.inputPriceUsd == null || model.outputPriceUsd == null) return null;
+  const longPrompt =
+    model.longPromptOverTokens != null &&
+    model.longPromptInputPriceUsd != null &&
+    model.longPromptOutputPriceUsd != null
+      ? {
+          overInputTokens: model.longPromptOverTokens,
+          input: model.longPromptInputPriceUsd,
+          output: model.longPromptOutputPriceUsd,
+        }
+      : undefined;
+  return longPrompt
+    ? { input: model.inputPriceUsd, output: model.outputPriceUsd, longPrompt }
+    : { input: model.inputPriceUsd, output: model.outputPriceUsd };
 }
 
-async function fetchGeminiModels(): Promise<Array<{ id: string; label: string; supportsVideo: boolean }>> {
+/** Loads runtime metadata (provider, fallback flag, DB pricing) for one catalog model. */
+export async function getCatalogModelRuntime(db: Db, modelId: string): Promise<CatalogModelRuntime | null> {
+  const [row] = await db.select().from(aiModels).where(eq(aiModels.id, modelId)).limit(1);
+  if (!row) return null;
+  const provider: ModelProvider =
+    row.provider === "anthropic" || row.provider === "google"
+      ? row.provider
+      : modelProvider(row.id) === "google"
+        ? "google"
+        : "anthropic";
+  return {
+    id: row.id,
+    provider,
+    label: row.label,
+    serverFallback: row.serverFallback,
+    price: priceFromCatalogModel(row),
+  };
+}
+
+/** Maps catalog model IDs to their display labels for UI surfaces and exports. */
+export async function getCatalogLabelMap(db: Db): Promise<Record<string, string>> {
+  const rows = await db.select({ id: aiModels.id, label: aiModels.label }).from(aiModels);
+  return Object.fromEntries(rows.map((row) => [row.id, row.label]));
+}
+
+function priceColumnsFor(price: ModelPrice | null) {
+  if (!price) return {};
+  return {
+    inputPriceUsd: price.input,
+    outputPriceUsd: price.output,
+    longPromptOverTokens: price.longPrompt?.overInputTokens ?? null,
+    longPromptInputPriceUsd: price.longPrompt?.input ?? null,
+    longPromptOutputPriceUsd: price.longPrompt?.output ?? null,
+  };
+}
+
+interface FetchedVendorModel {
+  id: string;
+  label: string;
+  supportsVideo: boolean;
+  releasedAt: Date | null;
+}
+
+const MAX_VENDOR_PAGES = 10;
+
+async function fetchAnthropicModels(): Promise<FetchedVendorModel[]> {
+  const key = process.env.ANTHROPIC_API_KEY?.trim();
+  if (!key) return [];
+  const results: FetchedVendorModel[] = [];
+  let afterId: string | undefined;
+
+  for (let page = 0; page < MAX_VENDOR_PAGES; page += 1) {
+    const params = new URLSearchParams({ limit: "100" });
+    if (afterId) params.set("after_id", afterId);
+    const res = await fetch(`https://api.anthropic.com/v1/models?${params.toString()}`, {
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) throw new Error(`Anthropic returned HTTP ${res.status}`);
+    const data = (await res.json()) as {
+      data?: Array<{ id?: string; display_name?: string; created_at?: string }>;
+      has_more?: boolean;
+      last_id?: string | null;
+    };
+    for (const item of data.data ?? []) {
+      if (typeof item.id === "string" && item.id.length > 0) {
+        results.push({
+          id: item.id,
+          label: item.display_name?.trim() || item.id,
+          supportsVideo: false,
+          releasedAt: parseReleaseDate(item.created_at),
+        });
+      }
+    }
+    if (!data.has_more || !data.last_id || data.last_id === afterId) break;
+    afterId = data.last_id;
+  }
+  return results;
+}
+
+async function fetchGeminiModels(): Promise<FetchedVendorModel[]> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) return [];
-  const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}&pageSize=100`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-  if (!res.ok) throw new Error(`Google returned HTTP ${res.status}`);
-  const data = (await res.json()) as {
-    models?: Array<{ name?: string; displayName?: string; supportedGenerationMethods?: string[] }>;
-  };
-  return (data.models ?? [])
-    .filter((m) => typeof m.name === "string" && (m.supportedGenerationMethods?.includes("generateContent") ?? false))
-    .map((m) => {
-      const id = m.name!.replace(/^models\//, "");
-      return {
+  const results: FetchedVendorModel[] = [];
+  let pageToken: string | undefined;
+
+  for (let page = 0; page < MAX_VENDOR_PAGES; page += 1) {
+    const params = new URLSearchParams({ key, pageSize: "100" });
+    if (pageToken) params.set("pageToken", pageToken);
+    const url = `https://generativelanguage.googleapis.com/v1beta/models?${params.toString()}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) throw new Error(`Google returned HTTP ${res.status}`);
+    const data = (await res.json()) as {
+      models?: Array<{ name?: string; displayName?: string; supportedGenerationMethods?: string[] }>;
+      nextPageToken?: string;
+    };
+    for (const m of data.models ?? []) {
+      if (typeof m.name !== "string" || !(m.supportedGenerationMethods?.includes("generateContent") ?? false)) continue;
+      const id = m.name.replace(/^models\//, "");
+      results.push({
         id,
         label: m.displayName?.trim() || id,
-        supportsVideo: id.startsWith("gemini-"),
-      };
-    });
+        supportsVideo: id.startsWith("gemini-") && !/(embedding|tts|image|imagen|aqa)/i.test(id),
+        releasedAt: null,
+      });
+    }
+    if (!data.nextPageToken || data.nextPageToken === pageToken) break;
+    pageToken = data.nextPageToken;
+  }
+  return results;
 }
 
 /**
  * Syncs available models from each configured vendor API.
  * Partial failures never mark another provider's models as missing.
- * New models land in `discovered` (unpriced) so admins review before enabling.
+ * New models land in `discovered` with pricing and release dates populated from
+ * vendor APIs / live metadata feeds / curated rates when known; existing rows
+ * missing prices or release dates are backfilled without overwriting admin edits.
  */
 export async function fetchVendorModels(db: Db, actorEmail: string | null): Promise<VendorFetchResult> {
   const discovered: string[] = [];
+  const pricedUpdated: string[] = [];
   const markedUnavailable: string[] = [];
   const errors: Array<{ provider: ModelProvider; message: string }> = [];
   const syncedProviders: ModelProvider[] = [];
@@ -499,13 +602,17 @@ export async function fetchVendorModels(db: Db, actorEmail: string | null): Prom
     { provider: "google", configured: isProviderConfigured("google"), fetcher: fetchGeminiModels },
   ];
 
-  const existingRows = await db.select().from(aiModels);
+  const configuredProviders = providers.filter((p) => p.configured).map((p) => p.provider);
+  const [existingRows, liveMetadata] = await Promise.all([
+    db.select().from(aiModels),
+    fetchLiveVendorMetadata(configuredProviders),
+  ]);
   const existingById = new Map(existingRows.map((m) => [m.id, m]));
   const now = new Date();
 
   for (const { provider, configured, fetcher } of providers) {
     if (!configured) continue;
-    let fetched: Array<{ id: string; label: string; supportsVideo: boolean }>;
+    let fetched: FetchedVendorModel[];
     try {
       fetched = await fetcher();
     } catch (err) {
@@ -517,8 +624,14 @@ export async function fetchVendorModels(db: Db, actorEmail: string | null): Prom
     const seenIds = new Set<string>();
 
     for (const item of fetched) {
+      if (seenIds.has(item.id)) continue;
       seenIds.add(item.id);
       const existing = existingById.get(item.id);
+      const resolvedPrice = resolveVendorPrice(item.id, liveMetadata.prices, now);
+      const resolvedReleaseDate = resolveVendorReleaseDate(item.id, {
+        vendorCreatedAt: item.releasedAt,
+        liveReleaseDates: liveMetadata.releaseDates,
+      });
       if (!existing) {
         await db
           .insert(aiModels)
@@ -529,7 +642,9 @@ export async function fetchVendorModels(db: Db, actorEmail: string | null): Prom
             shortLabel: shortLabelFromLabel(item.label, item.id),
             visibility: "discovered",
             supportsVideo: item.supportsVideo,
-            serverFallback: false,
+            serverFallback: provider === "anthropic" ? defaultServerFallback(item.id) : false,
+            releasedAt: resolvedReleaseDate,
+            ...priceColumnsFor(resolvedPrice),
             available: true,
             firstSeenAt: now,
             lastSeenAt: now,
@@ -537,10 +652,16 @@ export async function fetchVendorModels(db: Db, actorEmail: string | null): Prom
           .onConflictDoNothing();
         discovered.push(item.id);
       } else {
+        const needsPrice = existing.inputPriceUsd == null || existing.outputPriceUsd == null;
+        const pricePatch = needsPrice && resolvedPrice ? priceColumnsFor(resolvedPrice) : {};
+        const releasePatch = existing.releasedAt == null && resolvedReleaseDate ? { releasedAt: resolvedReleaseDate } : {};
         await db
           .update(aiModels)
-          .set({ lastSeenAt: now, available: true })
+          .set({ lastSeenAt: now, available: true, ...pricePatch, ...releasePatch })
           .where(eq(aiModels.id, item.id));
+        if (needsPrice && resolvedPrice) {
+          pricedUpdated.push(item.id);
+        }
       }
     }
 
@@ -561,12 +682,12 @@ export async function fetchVendorModels(db: Db, actorEmail: string | null): Prom
 
   await logHistory(db, {
     eventType: "fetched",
-    summary: `Fetched vendors (${syncedProviders.join(", ") || "none"}): ${discovered.length} discovered, ${markedUnavailable.length} unavailable${errors.length ? `, ${errors.length} error(s)` : ""}.`,
-    details: { discovered, markedUnavailable, errors, syncedProviders },
+    summary: `Fetched vendors (${syncedProviders.join(", ") || "none"}): ${discovered.length} discovered${pricedUpdated.length ? `, ${pricedUpdated.length} priced` : ""}, ${markedUnavailable.length} unavailable${errors.length ? `, ${errors.length} error(s)` : ""}.`,
+    details: { discovered, pricedUpdated, markedUnavailable, errors, syncedProviders },
     actorEmail,
   });
 
-  return { discovered, markedUnavailable, errors, syncedProviders };
+  return { discovered, pricedUpdated, markedUnavailable, errors, syncedProviders };
 }
 
 export interface ProviderHealthResult {

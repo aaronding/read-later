@@ -20,11 +20,13 @@ function Translation({
   translation,
   canRetry,
   paused,
+  modelLabels,
 }: {
   translation: SummaryTranslation;
   canRetry: boolean;
   /** This month's AI allowance is used up, so Retry waits for next month. */
   paused: boolean;
+  modelLabels?: Record<string, string>;
 }) {
   const t = useTranslations("Summary");
   const tCommon = useTranslations("Common");
@@ -34,6 +36,7 @@ function Translation({
   const busy = translation.status === "pending" || translation.status === "running";
   const stale = busy && Date.now() - translation.updatedAt.getTime() > STALE_MS;
   const error = storedMessageText(tErrors, translation.errorMessage, translation.error);
+  const usedModel = translation.servedModel ?? translation.model;
   // When the allowance is used up or no runs are left, the reader says why there is no Retry, unless the error already does.
   const retry = paused ? (
     translation.errorMessage?.key !== "translation.monthlyLimit" && <span className="muted small">{t("translationsPaused")}</span>
@@ -61,7 +64,7 @@ function Translation({
       <h3 id={headingId}>{t("translationHeading", { language: selectKey(translation.language) })}</h3>
       {translation.status === "ready" && (
         <div className="translation-meta">
-          <span>{t("translatedBy", { model: modelLabel(translation.servedModel ?? translation.model) })}</span>
+          <span>{t("translatedBy", { model: modelLabels?.[usedModel] ?? modelLabel(usedModel) })}</span>
           {remove}
         </div>
       )}
@@ -99,6 +102,7 @@ export function SummaryTranslations({
   translations,
   runsLeft,
   paused = false,
+  modelLabels,
 }: {
   summary: Summary;
   translations: SummaryTranslation[];
@@ -106,6 +110,7 @@ export function SummaryTranslations({
   runsLeft: number;
   /** This month's AI allowance is used up: nothing can be translated until it renews. */
   paused?: boolean;
+  modelLabels?: Record<string, string>;
 }) {
   const t = useTranslations("Summary");
   const tCommon = useTranslations("Common");
@@ -120,7 +125,13 @@ export function SummaryTranslations({
   return (
     <div className="summary-translations">
       {translations.map((translation) => (
-        <Translation key={translation.id} translation={translation} canRetry={runsLeft > 0} paused={paused} />
+        <Translation
+          key={translation.id}
+          translation={translation}
+          canRetry={runsLeft > 0}
+          paused={paused}
+          modelLabels={modelLabels}
+        />
       ))}
       {hasRoom && runsLeft > 0 && paused && <p className="muted small">{t("translationsPaused")}</p>}
       {hasRoom && runsLeft === 0 && (

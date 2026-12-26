@@ -16,6 +16,7 @@ import {
 import { SummaryError } from "@/lib/summarize/summarize";
 import { translateSummary } from "@/lib/summarize/translate";
 import { getAllowance } from "@/lib/allowance";
+import { getCatalogModelRuntime } from "@/lib/model-catalog";
 import { getSettings } from "@/lib/settings";
 import { fillUsage, releaseRun, reserveRun, translationRuns, type UsageOwner } from "@/lib/usage";
 
@@ -196,7 +197,8 @@ export async function translateSummaryJob(db: Db, job: Job): Promise<void> {
   const where = ownRow(job);
   const [translation] = await db.select().from(summaryTranslations).where(where).limit(1);
   if (!translation) return; // removed, or superseded by a newer job
-  if (!isSummaryModel(translation.model)) {
+  const runtime = await getCatalogModelRuntime(db, translation.model);
+  if (!runtime && !isSummaryModel(translation.model)) {
     throw new JobError(errorMessage("summary.unknownModel", { model: translation.model }), false);
   }
   if (!isTranslationLanguage(translation.language)) throw new JobError(errorMessage("translation.summaryNotReady"), false);
@@ -229,6 +231,9 @@ export async function translateSummaryJob(db: Db, job: Job): Promise<void> {
   try {
     result = await translateSummary({
       model: translation.model,
+      provider: runtime?.provider,
+      serverFallback: runtime?.serverFallback,
+      price: runtime?.price,
       target: translation.language,
       summary: { language: summary.language, tldr: summary.tldr, keyPoints: summary.keyPoints ?? [] },
       onAnswer: async (usage) => {

@@ -24,6 +24,7 @@ import { isAdmin, requireUser } from "@/lib/auth";
 import { displayHostname } from "@/lib/favicon";
 import { listFolders } from "@/lib/folders";
 import { getArticle, shownSummary } from "@/lib/library";
+import { getCatalogLabelMap } from "@/lib/model-catalog";
 import { listArticleQuestions, qaLimitForUser } from "@/lib/qa";
 import { readerBack } from "@/lib/reader-origin";
 import { getSettings } from "@/lib/settings";
@@ -45,11 +46,12 @@ export default async function ReaderPage({ params, searchParams }: Props) {
   const user = await requireUser(`/articles/${id}`);
   const admin = isAdmin(user);
   const db = getDb();
-  const [found, folders, questions, settings] = await Promise.all([
+  const [found, folders, questions, settings, modelLabels] = await Promise.all([
     loadArticle(user.id, id),
     listFolders(db, user.id),
     listArticleQuestions(db, user.id, id),
     getSettings(db, user.id),
+    getCatalogLabelMap(db),
   ]);
   if (!found) notFound();
   const { article } = found;
@@ -136,7 +138,15 @@ export default async function ReaderPage({ params, searchParams }: Props) {
           <SummaryCard
             summary={ready}
             admin={admin}
-            translations={<SummaryTranslations summary={ready} translations={translations} runsLeft={runsLeft} paused={allowance.reached} />}
+            translations={
+              <SummaryTranslations
+                summary={ready}
+                translations={translations}
+                runsLeft={runsLeft}
+                paused={allowance.reached}
+                modelLabels={modelLabels}
+              />
+            }
           >
             <SuggestedTags articleId={article.id} userId={user.id} suggestions={ready.suggestedTags ?? []} />
           </SummaryCard>
@@ -163,7 +173,8 @@ export default async function ReaderPage({ params, searchParams }: Props) {
                 }
               : {}),
           }))}
-          qaModelName={modelLabel(settings.qaModel)}
+          qaModelName={modelLabels[settings.qaModel] ?? modelLabel(settings.qaModel)}
+          modelLabels={modelLabels}
           limit={qaLimitForUser(user.email)}
           paused={allowance.reached}
           admin={admin}

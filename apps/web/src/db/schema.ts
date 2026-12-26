@@ -574,6 +574,7 @@ export const aiModels = pgTable(
     longPromptOutputPriceUsd: numeric("long_prompt_output_price_usd", { precision: 12, scale: 6, mode: "number" }),
     available: boolean("available").notNull().default(true),
     replacedByModelId: text("replaced_by_model_id"),
+    releasedAt: timestamp("released_at", { withTimezone: true }),
     firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
     retiredAt: timestamp("retired_at", { withTimezone: true }),

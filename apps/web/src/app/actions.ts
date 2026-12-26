@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { APP_NAME } from "@/config/app";
-import { isSummaryModel, type SummaryModel } from "@/config/models";
+import { parseReleaseDate } from "@/config/models";
 import { getDb } from "@/db";
 import { LOCALE_COOKIE, isLocale, type AppLocale } from "@/i18n/locales";
 import { PREFERENCE_COOKIE, THEME_COOKIE, isThemeMode } from "@/lib/visitor-preferences";
@@ -191,13 +191,13 @@ export async function updateSettingsAction(formData: FormData) {
   const parseOptionalChoice = (
     key: string,
     videoOnly = false,
-  ): { present: false } | { present: true; value: SummaryModel | null } => {
+  ): { present: false } | { present: true; value: string | null } => {
     if (!formData.has(key)) return { present: false };
     const raw = formData.get(key);
     if (typeof raw !== "string") throw new Error("Unknown model.");
     if (raw === "default") return { present: true, value: null };
     const set = videoOnly ? allowedVideoIds : allowedIds;
-    if (set.has(raw)) return { present: true, value: raw as SummaryModel };
+    if (set.has(raw)) return { present: true, value: raw };
     throw new Error("Unknown model.");
   };
 
@@ -234,6 +234,7 @@ export async function fetchVendorModelsAction(): Promise<AdminModelActionResult>
     const parts = [
       `Synced ${result.syncedProviders.join(", ") || "no configured providers"}`,
       `${result.discovered.length} discovered`,
+      ...(result.pricedUpdated.length > 0 ? [`${result.pricedUpdated.length} priced`] : []),
       `${result.markedUnavailable.length} unavailable`,
     ];
     if (result.errors.length > 0) {
@@ -269,13 +270,24 @@ export async function updateModelMetadataAction(
     shortLabel?: string;
     supportsVideo?: boolean;
     serverFallback?: boolean;
+    releasedAt?: string | null;
     inputPriceUsd?: number | null;
     outputPriceUsd?: number | null;
   },
 ): Promise<AdminModelActionResult> {
   const user = await requireAdmin();
   try {
-    await updateModelMetadata(getDb(), modelId, patch, user.email);
+    const { releasedAt, ...rest } = patch;
+    const parsedReleasedAt =
+      releasedAt === undefined
+        ? undefined
+        : releasedAt === null || releasedAt.trim() === ""
+          ? null
+          : parseReleaseDate(releasedAt);
+    if (releasedAt !== undefined && releasedAt !== null && releasedAt.trim() !== "" && !parsedReleasedAt) {
+      return { ok: false, message: "Invalid release date." };
+    }
+    await updateModelMetadata(getDb(), modelId, { ...rest, ...(releasedAt !== undefined ? { releasedAt: parsedReleasedAt } : {}) }, user.email);
     refresh();
     return { ok: true, message: `Saved metadata for ${modelId}.` };
   } catch (error) {

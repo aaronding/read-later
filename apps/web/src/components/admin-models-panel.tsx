@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import {
   checkProvidersAction,
   fetchVendorModelsAction,
@@ -9,8 +9,10 @@ import {
   updateModelMetadataAction,
   updateModelVisibilityAction,
 } from "@/app/actions";
+import { PROVIDER_LABELS, type ModelProvider } from "@/config/models";
 import type { AiFeature, AiModel, AiModelHistoryRow, ModelVisibility } from "@/db/schema";
 import type { FeatureSelectionCounts, ModelDefaults, ProviderHealthResult } from "@/lib/model-catalog";
+import { formatReleaseDate, sortCatalogModels, type ModelSortKey } from "@/lib/model-sort";
 
 interface Props {
   models: AiModel[];
@@ -22,6 +24,15 @@ interface Props {
 
 type TabKey = "catalog" | "defaults" | "history";
 type FilterKey = "all" | ModelVisibility;
+
+const SORT_OPTIONS: Array<{ value: ModelSortKey; label: string }> = [
+  { value: "release_desc_price_asc", label: "Sort: Newest, lowest price" },
+  { value: "release_asc", label: "Sort: Oldest first" },
+  { value: "price_asc", label: "Sort: Lowest price" },
+  { value: "price_desc", label: "Sort: Highest price" },
+  { value: "name_asc", label: "Sort: Name (A–Z)" },
+  { value: "visibility", label: "Sort: Visibility" },
+];
 
 const FEATURE_META: Array<{ key: AiFeature; label: string; help: string; videoOnly?: boolean }> = [
   { key: "summary", label: "Summaries", help: "Main article summary model." },
@@ -40,9 +51,18 @@ const EMPTY_COUNTS: FeatureSelectionCounts = {
   totalUsers: 0,
 };
 
+function providerLabel(provider: string): string {
+  if (provider === "anthropic" || provider === "google") {
+    return PROVIDER_LABELS[provider as ModelProvider];
+  }
+  return provider.charAt(0).toUpperCase() + provider.slice(1);
+}
+
 export function AdminModelsPanel({ models, defaults, defaultFeaturesByModel, selectionCounts, history }: Props) {
   const [tab, setTab] = useState<TabKey>("catalog");
   const [filter, setFilter] = useState<FilterKey>("all");
+  const [providerFilter, setProviderFilter] = useState<string>("all");
+  const [sortBy, setSortBy] = useState<ModelSortKey>("release_desc_price_asc");
   const [showUnpriced, setShowUnpriced] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null);
   const [health, setHealth] = useState<ProviderHealthResult[] | null>(null);
@@ -50,11 +70,15 @@ export function AdminModelsPanel({ models, defaults, defaultFeaturesByModel, sel
 
   // Defaults form state
   const [draftDefaults, setDraftDefaults] = useState<ModelDefaults>(defaults);
+  useEffect(() => {
+    setDraftDefaults(defaults);
+  }, [defaults]);
 
   // Edit metadata modal state
   const [editing, setEditing] = useState<AiModel | null>(null);
   const [editLabel, setEditLabel] = useState("");
   const [editShortLabel, setEditShortLabel] = useState("");
+  const [editReleasedAt, setEditReleasedAt] = useState("");
   const [editInputPrice, setEditInputPrice] = useState("");
   const [editOutputPrice, setEditOutputPrice] = useState("");
   const [editVideo, setEditVideo] = useState(false);
@@ -65,17 +89,23 @@ export function AdminModelsPanel({ models, defaults, defaultFeaturesByModel, sel
   const [replaceTarget, setReplaceTarget] = useState("__default__");
   const [replaceQueuedJobs, setReplaceQueuedJobs] = useState(true);
 
+  const providers = Array.from(new Set(models.map((m) => m.provider))).sort((a, b) => a.localeCompare(b));
   const isUnpriced = (m: AiModel) => m.inputPriceUsd == null || m.outputPriceUsd == null;
-  const filteredByVisibility = filter === "all" ? models : models.filter((m) => m.visibility === filter);
+  const filteredByProvider = providerFilter === "all" ? models : models.filter((m) => m.provider === providerFilter);
+  const filteredByVisibility =
+    filter === "all" ? filteredByProvider : filteredByProvider.filter((m) => m.visibility === filter);
   const hiddenUnpricedCount = showUnpriced ? 0 : filteredByVisibility.filter(isUnpriced).length;
-  const visibleModels = showUnpriced ? filteredByVisibility : filteredByVisibility.filter((m) => !isUnpriced(m));
+  const visibleModels = sortCatalogModels(
+    showUnpriced ? filteredByVisibility : filteredByVisibility.filter((m) => !isUnpriced(m)),
+    sortBy,
+  );
   const publicModels = models.filter((m) => m.visibility === "public" && m.available);
 
   const counts = {
-    public: models.filter((m) => m.visibility === "public").length,
-    admin: models.filter((m) => m.visibility === "admin").length,
-    discovered: models.filter((m) => m.visibility === "discovered").length,
-    retired: models.filter((m) => m.visibility === "retired").length,
+    public: filteredByProvider.filter((m) => m.visibility === "public").length,
+    admin: filteredByProvider.filter((m) => m.visibility === "admin").length,
+    discovered: filteredByProvider.filter((m) => m.visibility === "discovered").length,
+    retired: filteredByProvider.filter((m) => m.visibility === "retired").length,
   };
 
   function handleFetch() {
@@ -106,6 +136,7 @@ export function AdminModelsPanel({ models, defaults, defaultFeaturesByModel, sel
     setEditing(model);
     setEditLabel(model.label);
     setEditShortLabel(model.shortLabel);
+    setEditReleasedAt(formatReleaseDate(model.releasedAt) ?? "");
     setEditInputPrice(model.inputPriceUsd != null ? String(model.inputPriceUsd) : "");
     setEditOutputPrice(model.outputPriceUsd != null ? String(model.outputPriceUsd) : "");
     setEditVideo(model.supportsVideo);
@@ -119,6 +150,7 @@ export function AdminModelsPanel({ models, defaults, defaultFeaturesByModel, sel
       const res = await updateModelMetadataAction(editing.id, {
         label: editLabel,
         shortLabel: editShortLabel,
+        releasedAt: editReleasedAt.trim() === "" ? null : editReleasedAt.trim(),
         inputPriceUsd: editInputPrice.trim() === "" ? null : Number(editInputPrice),
         outputPriceUsd: editOutputPrice.trim() === "" ? null : Number(editOutputPrice),
         supportsVideo: editVideo,
@@ -238,35 +270,75 @@ export function AdminModelsPanel({ models, defaults, defaultFeaturesByModel, sel
             </div>
           </div>
 
-          <div className="admin-models-filters">
-            {(["all", "public", "admin", "discovered", "retired"] as const).map((key) => (
-              <button
-                key={key}
-                type="button"
-                className={`button small ${filter === key ? "primary" : "ghost"}`}
-                onClick={() => setFilter(key)}
-              >
-                {key === "all" ? "All" : key === "admin" ? "Admin only" : key.charAt(0).toUpperCase() + key.slice(1)}
-              </button>
-            ))}
-            <label className="admin-toggle">
-              <input
-                type="checkbox"
-                checked={showUnpriced}
-                onChange={(e) => setShowUnpriced(e.target.checked)}
-              />
-              <span className="admin-toggle-track" aria-hidden="true" />
-              <span className="small">
-                Show unpriced{showUnpriced ? "" : ` (${hiddenUnpricedCount})`}
-              </span>
-            </label>
+          <div className="admin-models-controls">
+            <div className="admin-models-filters" role="group" aria-label="Filter by visibility">
+              {(["all", "public", "admin", "discovered", "retired"] as const).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`button small ${filter === key ? "primary" : "ghost"}`}
+                  onClick={() => setFilter(key)}
+                >
+                  {key === "all" ? "All" : key === "admin" ? "Admin only" : key.charAt(0).toUpperCase() + key.slice(1)}
+                </button>
+              ))}
+            </div>
+            <div className="admin-models-controls-secondary">
+              {providers.length > 1 && (
+                <div className="admin-models-filters" role="group" aria-label="Filter by vendor">
+                  <button
+                    type="button"
+                    className={`button small ${providerFilter === "all" ? "primary" : "ghost"}`}
+                    onClick={() => setProviderFilter("all")}
+                  >
+                    All vendors
+                  </button>
+                  {providers.map((provider) => (
+                    <button
+                      key={provider}
+                      type="button"
+                      className={`button small ${providerFilter === provider ? "primary" : "ghost"}`}
+                      onClick={() => setProviderFilter(provider)}
+                    >
+                      {providerLabel(provider)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="admin-models-controls-right">
+                <select
+                  aria-label="Sort models"
+                  className="admin-models-sort"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as ModelSortKey)}
+                >
+                  {SORT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                <label className="admin-toggle">
+                  <input
+                    type="checkbox"
+                    checked={showUnpriced}
+                    onChange={(e) => setShowUnpriced(e.target.checked)}
+                  />
+                  <span className="admin-toggle-track" aria-hidden="true" />
+                  <span className="small">
+                    Show unpriced{showUnpriced ? "" : ` (${hiddenUnpricedCount})`}
+                  </span>
+                </label>
+              </div>
+            </div>
           </div>
 
-          <div className={`card usage-table${showUnpriced ? " admin-table-scroll" : ""}`}>
+          <div className={`card usage-table admin-models-table${showUnpriced ? " admin-table-scroll" : ""}`}>
             <table>
               <thead>
                 <tr>
                   <th>Model</th>
+                  <th>Released</th>
                   <th>Capabilities</th>
                   <th>Pricing ($ / 1M)</th>
                   <th>Users</th>
@@ -277,14 +349,26 @@ export function AdminModelsPanel({ models, defaults, defaultFeaturesByModel, sel
               <tbody>
                 {visibleModels.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="muted">
-                      No models in this filter yet.
+                    <td colSpan={7} className="muted">
+                      {hiddenUnpricedCount > 0 ? (
+                        <div className="admin-models-row-actions">
+                          <span>
+                            All {hiddenUnpricedCount} model{hiddenUnpricedCount === 1 ? "" : "s"} in this filter are unpriced.
+                          </span>
+                          <button type="button" className="button ghost small" onClick={() => setShowUnpriced(true)}>
+                            Show unpriced
+                          </button>
+                        </div>
+                      ) : (
+                        "No models in this filter yet."
+                      )}
                     </td>
                   </tr>
                 )}
                 {visibleModels.map((model) => {
                   const defFeatures = defaultFeaturesByModel[model.id] ?? [];
                   const sel = selectionCounts[model.id] ?? EMPTY_COUNTS;
+                  const released = formatReleaseDate(model.releasedAt);
                   return (
                     <tr key={model.id}>
                       <td>
@@ -294,8 +378,11 @@ export function AdminModelsPanel({ models, defaults, defaultFeaturesByModel, sel
                           {!model.available && <span className="admin-badge warn">Unavailable</span>}
                         </div>
                         <div className="muted small">
-                          {model.provider} · <code>{model.id}</code>
+                          {providerLabel(model.provider)} · <code>{model.id}</code>
                         </div>
+                      </td>
+                      <td>
+                        <span className={released ? "admin-models-date" : "muted small"}>{released ?? "—"}</span>
                       </td>
                       <td>
                         <div className="admin-models-badges">
@@ -317,6 +404,7 @@ export function AdminModelsPanel({ models, defaults, defaultFeaturesByModel, sel
                       <td>
                         <select
                           aria-label={`Visibility for ${model.label}`}
+                          className="admin-models-visibility"
                           value={model.visibility}
                           disabled={pending}
                           onChange={(e) => handleVisibility(model.id, e.target.value)}
@@ -370,7 +458,7 @@ export function AdminModelsPanel({ models, defaults, defaultFeaturesByModel, sel
                   >
                     {eligible.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.label} ({m.provider})
+                        {m.label} ({providerLabel(m.provider)})
                       </option>
                     ))}
                   </select>
@@ -421,9 +509,20 @@ export function AdminModelsPanel({ models, defaults, defaultFeaturesByModel, sel
               <label htmlFor="edit-label">Display label</label>
               <input id="edit-label" value={editLabel} onChange={(e) => setEditLabel(e.target.value)} />
             </div>
-            <div className="field">
-              <label htmlFor="edit-short-label">Short label</label>
-              <input id="edit-short-label" value={editShortLabel} onChange={(e) => setEditShortLabel(e.target.value)} />
+            <div className="admin-modal-grid">
+              <div className="field">
+                <label htmlFor="edit-short-label">Short label</label>
+                <input id="edit-short-label" value={editShortLabel} onChange={(e) => setEditShortLabel(e.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="edit-released-at">Release date</label>
+                <input
+                  id="edit-released-at"
+                  type="date"
+                  value={editReleasedAt}
+                  onChange={(e) => setEditReleasedAt(e.target.value)}
+                />
+              </div>
             </div>
             <div className="admin-modal-grid">
               <div className="field">
@@ -486,7 +585,7 @@ export function AdminModelsPanel({ models, defaults, defaultFeaturesByModel, sel
                   .filter((m) => m.id !== replacing.id)
                   .map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.label} ({m.provider})
+                      {m.label} ({providerLabel(m.provider)})
                     </option>
                   ))}
               </select>

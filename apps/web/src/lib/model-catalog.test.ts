@@ -5,6 +5,8 @@ import { aiModels, jobs, userSettings } from "@/db/schema";
 import { createTestDb, createTestUser } from "@/test/db";
 import {
   checkProviderHealth,
+  fetchVendorModels,
+  getCatalogModelRuntime,
   getModelDefaults,
   getModelHistory,
   getUserSelectionCounts,
@@ -182,6 +184,150 @@ describe("model catalog", () => {
 
       expect(anthropic).toMatchObject({ configured: true, ok: false, outOfCredit: true, status: 400 });
       expect(google).toMatchObject({ configured: true, ok: true, outOfCredit: false, status: 200 });
+    } finally {
+      fetchMock.mockRestore();
+      if (savedAnthropic === undefined) delete process.env.ANTHROPIC_API_KEY;
+      else process.env.ANTHROPIC_API_KEY = savedAnthropic;
+      if (savedGemini === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = savedGemini;
+    }
+  });
+
+  it("populates pricing on newly discovered models, backfills unpriced rows, preserves admin edits, and paginates", async () => {
+    const savedAnthropic = process.env.ANTHROPIC_API_KEY;
+    const savedGemini = process.env.GEMINI_API_KEY;
+
+    // Seed an already-discovered but unpriced gemini-helium row (simulating older vendor fetch).
+    await db
+      .insert(aiModels)
+      .values({
+        id: "gemini-helium",
+        provider: "google",
+        label: "Gemini Helium",
+        shortLabel: "Helium",
+        visibility: "discovered",
+        supportsVideo: true,
+        serverFallback: false,
+        inputPriceUsd: null,
+        outputPriceUsd: null,
+        available: true,
+      })
+      .onConflictDoNothing();
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("models.dev/api.json")) {
+        return new Response(
+          JSON.stringify({
+            google: {
+              models: {
+                "gemini-live-priced": {
+                  id: "gemini-live-priced",
+                  release_date: "2026-12-20",
+                  cost: { input: 0.4, output: 1.6 },
+                },
+              },
+            },
+            anthropic: {
+              models: {
+                "claude-opus-5-6": { id: "claude-opus-5-6", release_date: "2026-12-21", cost: { input: 4, output: 20 } },
+              },
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.includes("api.anthropic.com/v1/models")) {
+        if (url.includes("after_id=claude-opus-5-5")) {
+          return new Response(
+            JSON.stringify({
+              data: [
+                { id: "claude-sonnet-5-5", display_name: "Claude Sonnet 5.5", created_at: "2026-09-28T00:00:00Z" },
+                { id: "claude-haiku-5-5", display_name: "Claude Haiku 5.5", created_at: "2026-10-07T00:00:00Z" },
+                { id: "claude-opus-5-6", display_name: "Claude Opus 5.6", created_at: "2026-12-21T16:00:00Z" },
+              ],
+              has_more: false,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            data: [{ id: "claude-opus-5-5", display_name: "Claude Opus 5.5", created_at: "2026-09-22T00:00:00Z" }],
+            has_more: true,
+            last_id: "claude-opus-5-5",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.includes("generativelanguage.googleapis.com/v1beta/models")) {
+        if (url.includes("pageToken=page-2")) {
+          return new Response(
+            JSON.stringify({
+              models: [
+                { name: "models/gemini-live-priced", displayName: "Gemini Live Priced", supportedGenerationMethods: ["generateContent"] },
+                { name: "models/gemini-3.8-flash-tts", displayName: "Gemini 3.8 Flash TTS", supportedGenerationMethods: ["generateContent"] },
+              ],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            models: [
+              { name: "models/gemini-4-neon", displayName: "Gemini 4 Neon", supportedGenerationMethods: ["generateContent"] },
+              { name: "models/gemini-4-hydrogen", displayName: "Gemini 4 Hydrogen", supportedGenerationMethods: ["generateContent"] },
+              { name: "models/gemini-helium", displayName: "Gemini Helium", supportedGenerationMethods: ["generateContent"] },
+              { name: "models/gemini-3.8-flash", displayName: "Gemini 3.8 Flash", supportedGenerationMethods: ["generateContent"] },
+            ],
+            nextPageToken: "page-2",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    try {
+      process.env.ANTHROPIC_API_KEY = "sk-ant-test";
+      process.env.GEMINI_API_KEY = "gemini-test";
+      const result = await fetchVendorModels(db, "admin@example.com");
+
+      expect(result.errors).toEqual([]);
+      expect(result.discovered).toEqual(
+        expect.arrayContaining(["claude-opus-5-6", "gemini-3.8-flash", "gemini-live-priced", "gemini-3.8-flash-tts"]),
+      );
+      expect(result.pricedUpdated).toContain("gemini-helium");
+
+      const helium = await getCatalogModelRuntime(db, "gemini-helium");
+      expect(helium?.price).toEqual({ input: 1.5, output: 7.5 });
+
+      const flash38 = await getCatalogModelRuntime(db, "gemini-3.8-flash");
+      expect(flash38?.price).not.toBeNull();
+
+      const livePriced = await getCatalogModelRuntime(db, "gemini-live-priced");
+      expect(livePriced?.price).toEqual({ input: 0.4, output: 1.6 });
+
+      const opus56 = await getCatalogModelRuntime(db, "claude-opus-5-6");
+      expect(opus56).toMatchObject({ provider: "anthropic", serverFallback: true, price: { input: 4, output: 20 } });
+
+      // Existing admin-edited price on claude-opus-5-5 (4.5 / 22.5 from earlier test) is preserved.
+      const opus55 = await getCatalogModelRuntime(db, "claude-opus-5-5");
+      expect(opus55?.price).toEqual({ input: 4.5, output: 22.5 });
+
+      // Release dates are captured from Anthropic created_at, models.dev, and curated Google dates.
+      const catalog = await listCatalogModels(db);
+      const byId = new Map(catalog.map((m) => [m.id, m]));
+      expect(byId.get("claude-opus-5-6")?.releasedAt?.toISOString().slice(0, 10)).toBe("2026-12-21");
+      expect(byId.get("gemini-live-priced")?.releasedAt?.toISOString().slice(0, 10)).toBe("2026-12-20");
+      expect(byId.get("gemini-helium")?.releasedAt?.toISOString().slice(0, 10)).toBe("2026-12-18");
+      expect(byId.get("gemini-4-neon")?.releasedAt?.toISOString().slice(0, 10)).toBe("2026-11-18");
+
+      // Default catalog order puts newest release dates first.
+      expect(catalog.slice(0, 3).map((m) => m.id)).toEqual(["claude-opus-5-6", "gemini-live-priced", "gemini-helium"]);
+
+      // TTS models should not be flagged as YouTube video-capable.
+      expect(byId.get("gemini-3.8-flash-tts")?.supportsVideo).toBe(false);
     } finally {
       fetchMock.mockRestore();
       if (savedAnthropic === undefined) delete process.env.ANTHROPIC_API_KEY;

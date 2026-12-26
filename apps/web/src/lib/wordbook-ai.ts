@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Db } from "@/db";
 import type { WordbookEntry } from "@/db/schema";
 import { getAllowance } from "@/lib/allowance";
+import { getCatalogModelRuntime } from "@/lib/model-catalog";
 import { getSettings } from "@/lib/settings";
 import { QA_FAILURES } from "@/lib/summarize/shared";
 import { askModel, streamModelText } from "@/lib/summarize/summarize";
@@ -175,10 +176,14 @@ export async function lookupWordOrQuestion(
   }
 
   const { wordbookModel: model } = await getSettings(db, userId);
+  const runtime = await getCatalogModelRuntime(db, model);
   const secondLangLabel = secondLanguageName(prefs);
 
   const answer = await askModel({
     model,
+    provider: runtime?.provider,
+    serverFallback: runtime?.serverFallback,
+    price: runtime?.price,
     system: buildLookupSystemPrompt(secondLangLabel, forceWord),
     user: lines.join("\n"),
     schema: LOOKUP_JSON_SCHEMA,
@@ -284,8 +289,12 @@ Keep answers practical, direct, and under 120 words unless more detail is explic
   ].filter(Boolean);
 
   const { wordbookModel: model } = await getSettings(db, userId);
+  const runtime = await getCatalogModelRuntime(db, model);
   const result = await streamModelText({
     model,
+    provider: runtime?.provider,
+    serverFallback: runtime?.serverFallback,
+    price: runtime?.price,
     system,
     messages: [{ role: "user", content: contextLines.join("\n") }],
     effort: "low",
@@ -355,8 +364,12 @@ Answer clearly in plain English (2–4 sentences)${
   ].filter(Boolean);
 
   const { wordbookModel: model } = await getSettings(db, userId);
+  const runtime = await getCatalogModelRuntime(db, model);
   const result = await streamModelText({
     model,
+    provider: runtime?.provider,
+    serverFallback: runtime?.serverFallback,
+    price: runtime?.price,
     system,
     messages: [{ role: "user", content: lines.join("\n") }],
     effort: "low",

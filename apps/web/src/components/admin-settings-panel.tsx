@@ -264,10 +264,12 @@ export async function AdminSettingsPanel({
                       </tr>
                     </thead>
                     <tbody>
-                      {models.map((row) => (
+                      {models.map((row) => {
+                        const catalogLabel = catalogModels.find((m) => m.id === row.model)?.label;
+                        return (
                         <tr key={row.model}>
                           <th scope="row">
-                            {modelLabel(row.model)}
+                            {catalogLabel ?? modelLabel(row.model)}
                             <div className="muted small">{providerName(row.provider, t("usage.otherProvider"))}</div>
                           </th>
                           <td>
@@ -287,7 +289,8 @@ export async function AdminSettingsPanel({
                           <td>{cost(row)}</td>
                           <td>{formatTotalTime(row.durationMs, tSummary, format)}</td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
