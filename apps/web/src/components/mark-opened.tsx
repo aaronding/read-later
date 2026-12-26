@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { markOpenedAction } from "@/app/actions";
+import { markReadCacheStale } from "@/lib/swr-cache";
 
 /**
  * Marks the article read once the reader is actually open in the browser,
@@ -13,7 +14,7 @@ export function MarkOpened({ id, alreadyRead }: { id: string; alreadyRead: boole
   useEffect(() => {
     if (alreadyRead || marked.current === id) return;
     marked.current = id;
-    void markOpenedAction(id);
+    void markOpenedAction(id).then(() => markReadCacheStale());
   }, [id, alreadyRead]);
   return null;
 }
